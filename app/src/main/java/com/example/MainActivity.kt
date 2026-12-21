@@ -1,0 +1,445 @@
+package com.example
+
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.Crossfade
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Assessment
+import androidx.compose.material.icons.outlined.Assignment
+import androidx.compose.material.icons.outlined.FactCheck
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.MenuBook
+import androidx.compose.material.icons.rounded.Assessment
+import androidx.compose.material.icons.rounded.Assignment
+import androidx.compose.material.icons.rounded.FactCheck
+import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.MenuBook
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import com.example.data.firebase.NetworkMonitor
+import com.example.data.firebase.RuralPreferences
+import com.example.data.firebase.SchoolRepository
+import com.example.data.model.Announcement
+import com.example.data.model.Assignment
+import com.example.data.model.AttendanceRecord
+import com.example.data.model.CbcAssessment
+import com.example.data.model.LearningResource
+import com.example.data.model.Student
+import com.example.data.model.UiState
+import com.example.data.model.UserProfile
+import com.example.ui.auth.AuthScreen
+import com.example.ui.auth.OnboardingScreen
+import com.example.ui.auth.performSignOut
+import com.example.ui.components.EmptyStateCard
+import com.example.ui.components.OfflineStatusChip
+import com.example.ui.components.RoleBadge
+import com.example.ui.screens.AssignmentsScreen
+import com.example.ui.screens.AttendanceScreen
+import com.example.ui.screens.CbcAssessmentScreen
+import com.example.ui.screens.CbcReportCardScreen
+import com.example.ui.screens.HomeDashboardScreen
+import com.example.ui.screens.LibraryScreen
+import com.example.ui.screens.SyncAndProfileScreen
+import com.example.ui.theme.ElimuHubTheme
+import com.example.ui.viewmodel.SchoolViewModel
+import com.google.firebase.Firebase
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.auth
+
+enum class MainTab(
+    val label: String,
+    val selectedIcon: ImageVector,
+    val unselectedIcon: ImageVector,
+    val tag: String
+) {
+    HOME("Home", Icons.Rounded.Home, Icons.Outlined.Home, "tab_home"),
+    ASSESS("Assess", Icons.Rounded.Assessment, Icons.Outlined.Assessment, "tab_assess"),
+    ATTENDANCE("Roll Call", Icons.Rounded.FactCheck, Icons.Outlined.FactCheck, "tab_attendance"),
+    TASKS("Tasks", Icons.Rounded.Assignment, Icons.Outlined.Assignment, "tab_tasks"),
+    LIBRARY("Library", Icons.Rounded.MenuBook, Icons.Outlined.MenuBook, "tab_library")
+}
+
+sealed interface OverlayRoute {
+    data object None : OverlayRoute
+    data class ReportCard(val studentId: String?) : OverlayRoute
+    data object SyncAndProfile : OverlayRoute
+}
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        setContent {
+            ElimuHubTheme {
+                AppRoot()
+            }
+        }
+    }
+}
+
+@Composable
+private fun AppRoot() {
+    var currentUser by remember { mutableStateOf(Firebase.auth.currentUser) }
+    DisposableEffect(Unit) {
+        val listener = FirebaseAuth.AuthStateListener { auth ->
+            currentUser = auth.currentUser
+        }
+        Firebase.auth.addAuthStateListener(listener)
+        onDispose { Firebase.auth.removeAuthStateListener(listener) }
+    }
+
+    val user = currentUser
+    if (user == null) {
+        AuthScreen(onAuthSuccess = { currentUser = Firebase.auth.currentUser })
+    } else {
+        key(user.uid) {
+            AuthenticatedSchoolShell(
+                currentUserId = user.uid,
+                defaultUserName = user.displayName ?: user.email?.substringBefore("@") ?: "Educator"
+            )
+        }
+    }
+}
+
+@Composable
+private fun AuthenticatedSchoolShell(
+    currentUserId: String,
+    defaultUserName: String
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val snackbarHostState = remember { SnackbarHostState() }
+
+    val vm: SchoolViewModel = viewModel(
+        key = currentUserId,
+        factory = viewModelFactory {
+            initializer {
+                val app = checkNotNull(this[APPLICATION_KEY]) { "APPLICATION_KEY missing" }
+                val db = SchoolRepository.createOfflineEnabledFirestore(app)
+                SchoolViewModel(
+                    repository = SchoolRepository(db),
+                    networkMonitor = NetworkMonitor(app),
+                    ruralPrefs = RuralPreferences(app),
+                    currentUserId = currentUserId,
+                    defaultUserName = defaultUserName
+                )
+            }
+        }
+    )
+
+    val profileState by vm.profileState.collectAsStateWithLifecycle()
+    val studentsState by vm.studentsState.collectAsStateWithLifecycle()
+    val assessmentsState by vm.assessmentsState.collectAsStateWithLifecycle()
+    val attendanceState by vm.attendanceState.collectAsStateWithLifecycle()
+    val assignmentsState by vm.assignmentsState.collectAsStateWithLifecycle()
+    val resourcesState by vm.resourcesState.collectAsStateWithLifecycle()
+    val announcementsState by vm.announcementsState.collectAsStateWithLifecycle()
+    val syncMetadata by vm.syncMetadata.collectAsStateWithLifecycle()
+    val dataSaver by vm.dataSaverEnabled.collectAsStateWithLifecycle()
+    val lastSynced by vm.lastSyncedEpochMs.collectAsStateWithLifecycle()
+    val isBusy by vm.isBusy.collectAsStateWithLifecycle()
+
+    LaunchedEffect(vm) {
+        vm.messages.collect { message ->
+            snackbarHostState.showSnackbar(message)
+        }
+    }
+
+    var currentTab by remember { mutableStateOf(MainTab.HOME) }
+    var overlay by remember { mutableStateOf<OverlayRoute>(OverlayRoute.None) }
+
+    when (val pState = profileState) {
+        is UiState.Loading -> {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(MaterialTheme.colorScheme.background),
+                contentAlignment = Alignment.Center
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
+                    Spacer(Modifier.padding(top = 12.dp))
+                    Text("Loading ElimuHub workspace…", style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+        }
+        is UiState.Error -> {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(MaterialTheme.colorScheme.background)
+                    .padding(24.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                EmptyStateCard(
+                    title = "Could not open workspace",
+                    subtitle = pState.message,
+                    actionLabel = "Sign Out",
+                    onAction = { performSignOut(context, scope) }
+                )
+            }
+        }
+        is UiState.Success -> {
+            val profile: UserProfile? = pState.data
+            if (profile == null) {
+                OnboardingScreen(
+                    initialDisplayName = defaultUserName,
+                    isBusy = isBusy,
+                    onComplete = { name, school, county, role, term, preload ->
+                        vm.completeOnboarding(name, school, county, role, term, preload)
+                    }
+                )
+            } else {
+                val students: List<Student> = (studentsState as? UiState.Success)?.data ?: emptyList()
+                val assessments: List<CbcAssessment> = (assessmentsState as? UiState.Success)?.data ?: emptyList()
+                val attendance: List<AttendanceRecord> = (attendanceState as? UiState.Success)?.data ?: emptyList()
+                val assignments: List<Assignment> = (assignmentsState as? UiState.Success)?.data ?: emptyList()
+                val resources: List<LearningResource> = (resourcesState as? UiState.Success)?.data ?: emptyList()
+                val announcements: List<Announcement> = (announcementsState as? UiState.Success)?.data ?: emptyList()
+
+                BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                    val useRail = maxWidth >= 600.dp
+
+                    Scaffold(
+                        snackbarHost = { SnackbarHost(snackbarHostState) },
+                        containerColor = MaterialTheme.colorScheme.background,
+                        contentWindowInsets = WindowInsets.safeDrawing,
+                        topBar = {
+                            if (overlay == OverlayRoute.None) {
+                                Surface(
+                                    color = MaterialTheme.colorScheme.background,
+                                    tonalElevation = 0.dp,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Text(
+                                                text = "ElimuHub",
+                                                style = MaterialTheme.typography.titleLarge,
+                                                fontWeight = FontWeight.Bold,
+                                                color = MaterialTheme.colorScheme.primary
+                                            )
+                                            Spacer(Modifier.width(8.dp))
+                                            RoleBadge(
+                                                role = profile.roleEnum,
+                                                onClick = { overlay = OverlayRoute.SyncAndProfile }
+                                            )
+                                        }
+                                        OfflineStatusChip(
+                                            syncMetadata = syncMetadata,
+                                            onClick = { overlay = OverlayRoute.SyncAndProfile }
+                                        )
+                                    }
+                                }
+                            }
+                        },
+                        bottomBar = {
+                            if (!useRail && overlay == OverlayRoute.None) {
+                                NavigationBar(
+                                    containerColor = MaterialTheme.colorScheme.surface,
+                                    tonalElevation = 2.dp,
+                                    windowInsets = WindowInsets.navigationBars
+                                ) {
+                                    MainTab.entries.forEach { tab ->
+                                        val selected = currentTab == tab
+                                        NavigationBarItem(
+                                            selected = selected,
+                                            onClick = { currentTab = tab },
+                                            icon = {
+                                                Icon(
+                                                    if (selected) tab.selectedIcon else tab.unselectedIcon,
+                                                    contentDescription = tab.label
+                                                )
+                                            },
+                                            label = { Text(tab.label, maxLines = 1) },
+                                            modifier = Modifier.testTag(tab.tag)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    ) { innerPadding ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(innerPadding)
+                        ) {
+                            if (useRail && overlay == OverlayRoute.None) {
+                                NavigationRail(containerColor = MaterialTheme.colorScheme.surface) {
+                                    MainTab.entries.forEach { tab ->
+                                        val selected = currentTab == tab
+                                        NavigationRailItem(
+                                            selected = selected,
+                                            onClick = { currentTab = tab },
+                                            icon = {
+                                                Icon(
+                                                    if (selected) tab.selectedIcon else tab.unselectedIcon,
+                                                    contentDescription = tab.label
+                                                )
+                                            },
+                                            label = { Text(tab.label) },
+                                            modifier = Modifier.testTag(tab.tag)
+                                        )
+                                    }
+                                }
+                            }
+
+                            Box(modifier = Modifier.weight(1f)) {
+                                when (val route = overlay) {
+                                    is OverlayRoute.ReportCard -> {
+                                        CbcReportCardScreen(
+                                            profile = profile,
+                                            students = students,
+                                            initialStudentId = route.studentId,
+                                            assessments = assessments,
+                                            attendance = attendance,
+                                            onBack = { overlay = OverlayRoute.None }
+                                        )
+                                    }
+                                    OverlayRoute.SyncAndProfile -> {
+                                        SyncAndProfileScreen(
+                                            profile = profile,
+                                            students = students,
+                                            syncMetadata = syncMetadata,
+                                            dataSaverEnabled = dataSaver,
+                                            lastSyncedEpochMs = lastSynced,
+                                            pinnedBooksCount = resources.count { it.offlinePinned },
+                                            onBack = { overlay = OverlayRoute.None },
+                                            onSyncNow = { vm.syncNow() },
+                                            onToggleDataSaver = { vm.setDataSaver(it) },
+                                            onSwitchRole = { vm.switchRole(it) },
+                                            onChangeTerm = { vm.updateTerm(it) },
+                                            onAddStudent = { name, upi, grade, stream, pathway, pName, pPhone, fee, gender, ok ->
+                                                vm.addStudent(name, upi, grade, stream, pathway, pName, pPhone, fee, gender, ok)
+                                            },
+                                            onDeleteStudent = { id, name -> vm.deleteStudent(id, name) },
+                                            onLoadSampleData = { vm.loadSampleData() },
+                                            onSignOut = { performSignOut(context, scope) }
+                                        )
+                                    }
+                                    OverlayRoute.None -> {
+                                        Crossfade(targetState = currentTab, label = "tab_crossfade") { tab ->
+                                            when (tab) {
+                                                MainTab.HOME -> HomeDashboardScreen(
+                                                    profile = profile,
+                                                    students = students,
+                                                    assessments = assessments,
+                                                    attendance = attendance,
+                                                    assignments = assignments,
+                                                    resources = resources,
+                                                    announcements = announcements,
+                                                    dataSaverEnabled = dataSaver,
+                                                    onSelectStudent = { vm.selectStudent(it) },
+                                                    onOpenAssessments = { currentTab = MainTab.ASSESS },
+                                                    onOpenReportCard = { overlay = OverlayRoute.ReportCard(it) },
+                                                    onOpenAttendance = { currentTab = MainTab.ATTENDANCE },
+                                                    onOpenAssignments = { currentTab = MainTab.TASKS },
+                                                    onOpenLibrary = { currentTab = MainTab.LIBRARY },
+                                                    onOpenSyncCenter = { overlay = OverlayRoute.SyncAndProfile },
+                                                    onLoadSampleData = { vm.loadSampleData() },
+                                                    onAddAnnouncement = { t, b, c, a, p, ok ->
+                                                        vm.addAnnouncement(t, b, c, a, p, ok)
+                                                    },
+                                                    onDeleteAnnouncement = { vm.deleteAnnouncement(it) }
+                                                )
+                                                MainTab.ASSESS -> CbcAssessmentScreen(
+                                                    profile = profile,
+                                                    students = students,
+                                                    assessments = assessments,
+                                                    dataSaverEnabled = dataSaver,
+                                                    onRecordAssessment = { stu, area, strand, sub, lvl, score, comp, ev, rem, ok ->
+                                                        vm.recordAssessment(stu, area, strand, sub, lvl, score, comp, ev, rem, ok)
+                                                    },
+                                                    onDeleteAssessment = { vm.deleteAssessment(it) },
+                                                    onOpenReportCard = { overlay = OverlayRoute.ReportCard(it) }
+                                                )
+                                                MainTab.ATTENDANCE -> AttendanceScreen(
+                                                    profile = profile,
+                                                    students = students,
+                                                    attendance = attendance,
+                                                    onMarkAttendance = { stu, d, st -> vm.markAttendance(stu, d, st) }
+                                                )
+                                                MainTab.TASKS -> AssignmentsScreen(
+                                                    profile = profile,
+                                                    assignments = assignments,
+                                                    onAddAssignment = { t, area, str, gr, due, ty, desc, max, ok ->
+                                                        vm.addAssignment(t, area, str, gr, due, ty, desc, max, ok)
+                                                    },
+                                                    onToggleStatus = { vm.toggleAssignmentSubmission(it) },
+                                                    onDeleteAssignment = { vm.deleteAssignment(it) }
+                                                )
+                                                MainTab.LIBRARY -> LibraryScreen(
+                                                    profile = profile,
+                                                    resources = resources,
+                                                    dataSaverEnabled = dataSaver,
+                                                    onTogglePin = { vm.toggleResourcePin(it) },
+                                                    onAddResource = { t, area, gr, str, ty, sum, body, pin, ok ->
+                                                        vm.addResource(t, area, gr, str, ty, sum, body, pin, ok)
+                                                    }
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,85 @@
+package com.example.data.firebase
+
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
+import android.net.NetworkRequest
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+
+class NetworkMonitor(context: Context) {
+    private val appContext = context.applicationContext
+    private val connectivityManager =
+        appContext.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+
+    private val _isOnline = MutableStateFlow(checkCurrentConnectivity())
+    val isOnline: StateFlow<Boolean> = _isOnline.asStateFlow()
+
+    private val callback = object : ConnectivityManager.NetworkCallback() {
+        override fun onAvailable(network: Network) {
+            _isOnline.value = checkCurrentConnectivity()
+        }
+
+        override fun onLost(network: Network) {
+            _isOnline.value = checkCurrentConnectivity()
+        }
+
+        override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) {
+            _isOnline.value = caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+        }
+    }
+
+    init {
+        try {
+            val request = NetworkRequest.Builder()
+                .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                .build()
+            connectivityManager.registerNetworkCallback(request, callback)
+        } catch (_: Exception) {
+            _isOnline.value = true
+        }
+    }
+
+    private fun checkCurrentConnectivity(): Boolean {
+        return try {
+            val network = connectivityManager.activeNetwork ?: return false
+            val caps = connectivityManager.getNetworkCapabilities(network) ?: return false
+            caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+        } catch (_: Exception) {
+            true
+        }
+    }
+
+    fun unregister() {
+        try {
+            connectivityManager.unregisterNetworkCallback(callback)
+        } catch (_: Exception) {
+            // Ignore if already unregistered
+        }
+    }
+}
+
+class RuralPreferences(context: Context) {
+    private val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+
+    var dataSaverEnabled: Boolean
+        get() = prefs.getBoolean(KEY_DATA_SAVER, false)
+        set(value) = prefs.edit().putBoolean(KEY_DATA_SAVER, value).apply()
+
+    var autoCacheTextbooks: Boolean
+        get() = prefs.getBoolean(KEY_AUTO_CACHE_BOOKS, true)
+        set(value) = prefs.edit().putBoolean(KEY_AUTO_CACHE_BOOKS, value).apply()
+
+    var lastSyncedEpochMs: Long
+        get() = prefs.getLong(KEY_LAST_SYNC, 0L)
+        set(value) = prefs.edit().putLong(KEY_LAST_SYNC, value).apply()
+
+    companion object {
+        private const val PREFS_NAME = "elimuhub_rural_prefs"
+        private const val KEY_DATA_SAVER = "data_saver_enabled"
+        private const val KEY_AUTO_CACHE_BOOKS = "auto_cache_textbooks"
+        private const val KEY_LAST_SYNC = "last_synced_epoch_ms"
+    }
+}

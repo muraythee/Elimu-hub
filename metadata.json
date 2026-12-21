@@ -1,0 +1,6 @@
+{
+  "name": "ElimuHub",
+  "description": "Role-based Kenyan CBC school management app for students, teachers, parents, and administrators with real-time grades, attendance, assignments, offline rural sync, and digital textbooks.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

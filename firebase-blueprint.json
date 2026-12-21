@@ -1,0 +1,211 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated user's ElimuHub school workspace configuration and active role lens.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID of the workspace owner." },
+        "displayName": { "type": "string", "description": "Full display name of the user." },
+        "schoolName": { "type": "string", "description": "Name of the Kenyan CBC school." },
+        "schoolCode": { "type": "string", "description": "KNEC/NEMIS institution code." },
+        "county": { "type": "string", "description": "Kenyan county location." },
+        "workspaceRole": {
+          "type": "string",
+          "enum": ["ADMIN", "TEACHER", "PARENT", "STUDENT"],
+          "description": "Active role portal lens inside the user's school workspace."
+        },
+        "currentTerm": {
+          "type": "string",
+          "enum": ["Term 1", "Term 2", "Term 3"],
+          "description": "Active Kenyan academic term."
+        },
+        "academicYear": { "type": "string", "description": "Academic year string (e.g. 2026)." },
+        "selectedStudentId": { "type": "string", "description": "Currently selected student/child ID for parent or student view." },
+        "seeded": { "type": "boolean", "description": "Whether starter CBC school data has been initialized." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Must be written with FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Must be written with FieldValue.serverTimestamp()." }
+      },
+      "required": ["userId", "displayName", "schoolName", "workspaceRole", "currentTerm", "academicYear", "createdAt", "updatedAt"]
+    },
+    "Student": {
+      "title": "Student",
+      "description": "CBC Learner record enrolled in the school.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Workspace owner UID." },
+        "fullName": { "type": "string", "description": "Learner's full name." },
+        "upiNumber": { "type": "string", "description": "NEMIS Unique Personal Identifier." },
+        "gradeLevel": { "type": "string", "description": "CBC grade level (e.g. Grade 4, Grade 7, Grade 10)." },
+        "stream": { "type": "string", "description": "Class stream (e.g. East, West, Mara)." },
+        "pathway": { "type": "string", "description": "CBC stage or Senior School pathway." },
+        "parentName": { "type": "string", "description": "Parent or guardian full name." },
+        "parentPhone": { "type": "string", "description": "Parent contact phone string." },
+        "feeBalanceKes": { "type": "integer", "description": "Outstanding school fee balance in Kenyan Shillings." },
+        "gender": { "type": "string", "enum": ["F", "M"], "description": "Optional gender indicator." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Must be written with FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Must be written with FieldValue.serverTimestamp()." }
+      },
+      "required": ["userId", "fullName", "upiNumber", "gradeLevel", "stream", "pathway", "parentName", "feeBalanceKes", "createdAt", "updatedAt"]
+    },
+    "CbcAssessment": {
+      "title": "CbcAssessment",
+      "description": "Competency-Based Curriculum formative or summative evaluation across a learning area and strand.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Workspace owner UID." },
+        "studentId": { "type": "string", "description": "Referenced Student document ID." },
+        "studentName": { "type": "string", "description": "Denormalized learner name for fast offline lists." },
+        "gradeLevel": { "type": "string", "description": "CBC grade level." },
+        "learningArea": { "type": "string", "description": "KICD Learning Area name." },
+        "strand": { "type": "string", "description": "Curriculum strand being evaluated." },
+        "subStrand": { "type": "string", "description": "Curriculum sub-strand or specific outcome." },
+        "competencyLevel": {
+          "type": "string",
+          "enum": ["EE", "ME", "AE", "BE"],
+          "description": "CBC performance level: Exceeding, Meeting, Approaching, or Below Expectations."
+        },
+        "numericScore": { "type": "integer", "description": "Formative percentage score 0..100." },
+        "term": { "type": "string", "enum": ["Term 1", "Term 2", "Term 3"] },
+        "academicYear": { "type": "string", "description": "Academic year e.g. 2026." },
+        "coreCompetency": { "type": "string", "description": "Primary CBC core competency demonstrated." },
+        "evidenceNote": { "type": "string", "description": "Observed assessment evidence or practical work note." },
+        "teacherRemark": { "type": "string", "description": "Facilitator feedback remark for report card." },
+        "assessedBy": { "type": "string", "description": "Name of assessing teacher." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Must be written with FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Must be written with FieldValue.serverTimestamp()." }
+      },
+      "required": ["userId", "studentId", "studentName", "gradeLevel", "learningArea", "strand", "competencyLevel", "numericScore", "term", "academicYear", "assessedBy", "createdAt", "updatedAt"]
+    },
+    "AttendanceRecord": {
+      "title": "AttendanceRecord",
+      "description": "Daily attendance roll-call record for a learner.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Workspace owner UID." },
+        "studentId": { "type": "string", "description": "Student document ID." },
+        "studentName": { "type": "string", "description": "Learner display name." },
+        "gradeLevel": { "type": "string", "description": "CBC grade level." },
+        "dateKey": { "type": "string", "description": "ISO date key YYYY-MM-DD." },
+        "status": {
+          "type": "string",
+          "enum": ["PRESENT", "ABSENT", "LATE", "EXCUSED"],
+          "description": "Daily attendance status."
+        },
+        "term": { "type": "string", "enum": ["Term 1", "Term 2", "Term 3"] },
+        "note": { "type": "string", "description": "Optional reason or note." },
+        "recordedBy": { "type": "string", "description": "Teacher who recorded attendance." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Must be written with FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Must be written with FieldValue.serverTimestamp()." }
+      },
+      "required": ["userId", "studentId", "studentName", "gradeLevel", "dateKey", "status", "term", "recordedBy", "createdAt", "updatedAt"]
+    },
+    "Assignment": {
+      "title": "Assignment",
+      "description": "Teacher-assigned CBC task, practical project, or quiz.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Workspace owner UID." },
+        "title": { "type": "string", "description": "Assignment title." },
+        "learningArea": { "type": "string", "description": "KICD Learning Area." },
+        "strand": { "type": "string", "description": "Target strand." },
+        "gradeLevel": { "type": "string", "description": "Target CBC grade level." },
+        "dueDate": { "type": "string", "description": "Due date string YYYY-MM-DD." },
+        "assignmentType": {
+          "type": "string",
+          "enum": ["PRACTICAL", "WRITTEN", "PROJECT", "QUIZ"]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["ACTIVE", "SUBMITTED", "GRADED"]
+        },
+        "description": { "type": "string", "description": "Instructions and rubric expectations." },
+        "maxScore": { "type": "integer", "description": "Maximum marks." },
+        "createdBy": { "type": "string", "description": "Teacher name." },
+        "submittedCount": { "type": "integer", "description": "Number of learners who submitted." },
+        "totalCount": { "type": "integer", "description": "Total learners in the class." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Must be written with FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Must be written with FieldValue.serverTimestamp()." }
+      },
+      "required": ["userId", "title", "learningArea", "strand", "gradeLevel", "dueDate", "assignmentType", "status", "description", "maxScore", "createdBy", "submittedCount", "totalCount", "createdAt", "updatedAt"]
+    },
+    "LearningResource": {
+      "title": "LearningResource",
+      "description": "KICD-aligned CBC digital textbook, revision guide, or teacher worksheet.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Workspace owner UID." },
+        "title": { "type": "string", "description": "Resource title." },
+        "learningArea": { "type": "string", "description": "KICD Learning Area." },
+        "gradeLevel": { "type": "string", "description": "CBC grade level." },
+        "strand": { "type": "string", "description": "Primary strand covered." },
+        "resourceType": {
+          "type": "string",
+          "enum": ["TEXTBOOK", "GUIDE", "WORKSHEET", "NOTES"]
+        },
+        "summary": { "type": "string", "description": "Short chapter overview." },
+        "contentBody": { "type": "string", "description": "Full readable offline lesson text and exercises." },
+        "chapterCount": { "type": "integer", "description": "Number of sections or chapters." },
+        "readingTimeMin": { "type": "integer", "description": "Estimated reading time in minutes." },
+        "offlinePinned": { "type": "boolean", "description": "Whether pinned for rural offline reading." },
+        "authorName": { "type": "string", "description": "Author or publisher name." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Must be written with FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Must be written with FieldValue.serverTimestamp()." }
+      },
+      "required": ["userId", "title", "learningArea", "gradeLevel", "strand", "resourceType", "summary", "contentBody", "chapterCount", "readingTimeMin", "offlinePinned", "authorName", "createdAt", "updatedAt"]
+    },
+    "Announcement": {
+      "title": "Announcement",
+      "description": "School notice, parent update, or term calendar alert.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Workspace owner UID." },
+        "title": { "type": "string", "description": "Headline." },
+        "body": { "type": "string", "description": "Announcement message." },
+        "category": {
+          "type": "string",
+          "enum": ["ACADEMIC", "EVENT", "FEES", "CBC", "URGENT"]
+        },
+        "targetAudience": {
+          "type": "string",
+          "enum": ["ALL", "TEACHERS", "PARENTS", "STUDENTS"]
+        },
+        "authorName": { "type": "string", "description": "Author display name." },
+        "pinned": { "type": "boolean", "description": "Whether pinned at top of notices." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Must be written with FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Must be written with FieldValue.serverTimestamp()." }
+      },
+      "required": ["userId", "title", "body", "category", "targetAudience", "authorName", "pinned", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Owner-isolated user profile and school workspace metadata."
+    },
+    "/users/{userId}/students/{studentId}": {
+      "schema": { "$ref": "#/entities/Student" },
+      "description": "Learners enrolled in the school workspace."
+    },
+    "/users/{userId}/assessments/{assessmentId}": {
+      "schema": { "$ref": "#/entities/CbcAssessment" },
+      "description": "CBC competency assessments (EE, ME, AE, BE) by learning area and strand."
+    },
+    "/users/{userId}/attendance/{attendanceId}": {
+      "schema": { "$ref": "#/entities/AttendanceRecord" },
+      "description": "Daily attendance records per student."
+    },
+    "/users/{userId}/assignments/{assignmentId}": {
+      "schema": { "$ref": "#/entities/Assignment" },
+      "description": "Assignments, practical projects, and quizzes."
+    },
+    "/users/{userId}/resources/{resourceId}": {
+      "schema": { "$ref": "#/entities/LearningResource" },
+      "description": "CBC digital textbooks and offline educational resources."
+    },
+    "/users/{userId}/announcements/{announcementId}": {
+      "schema": { "$ref": "#/entities/Announcement" },
+      "description": "School-wide notices and announcements."
+    }
+  }
+}

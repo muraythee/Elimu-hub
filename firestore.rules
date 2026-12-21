@@ -1,0 +1,304 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- GLOBAL HARDENED HELPERS ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    function isOptString(data, field, maxLen) {
+      return !(field in data) || (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function isValidTerm(term) {
+      return term in ['Term 1', 'Term 2', 'Term 3'];
+    }
+
+    // --- VALIDATION BLUEPRINTS ---
+    function isValidUserProfile(data, userId) {
+      return data.userId is string && data.userId == userId &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100 &&
+        data.schoolName is string && data.schoolName.size() >= 1 && data.schoolName.size() <= 120 &&
+        isOptString(data, 'schoolCode', 40) &&
+        isOptString(data, 'county', 60) &&
+        data.workspaceRole in ['ADMIN', 'TEACHER', 'PARENT', 'STUDENT'] &&
+        isValidTerm(data.currentTerm) &&
+        data.academicYear is string && data.academicYear.size() >= 4 && data.academicYear.size() <= 10 &&
+        isOptString(data, 'selectedStudentId', 128) &&
+        (!('seeded' in data) || data.seeded is bool) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidStudent(data, userId) {
+      return data.userId is string && data.userId == userId &&
+        data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 100 &&
+        data.upiNumber is string && data.upiNumber.size() >= 3 && data.upiNumber.size() <= 40 &&
+        data.gradeLevel is string && data.gradeLevel.size() >= 2 && data.gradeLevel.size() <= 30 &&
+        data.stream is string && data.stream.size() >= 1 && data.stream.size() <= 40 &&
+        data.pathway is string && data.pathway.size() >= 2 && data.pathway.size() <= 60 &&
+        data.parentName is string && data.parentName.size() >= 2 && data.parentName.size() <= 100 &&
+        isOptString(data, 'parentPhone', 30) &&
+        data.feeBalanceKes is int && data.feeBalanceKes >= 0 && data.feeBalanceKes <= 5000000 &&
+        (!('gender' in data) || data.gender in ['F', 'M']) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidCbcAssessment(data, userId) {
+      return data.userId is string && data.userId == userId &&
+        data.studentId is string && isValidId(data.studentId) &&
+        data.studentName is string && data.studentName.size() >= 2 && data.studentName.size() <= 100 &&
+        data.gradeLevel is string && data.gradeLevel.size() >= 2 && data.gradeLevel.size() <= 30 &&
+        data.learningArea is string && data.learningArea.size() >= 2 && data.learningArea.size() <= 80 &&
+        data.strand is string && data.strand.size() >= 2 && data.strand.size() <= 120 &&
+        isOptString(data, 'subStrand', 120) &&
+        data.competencyLevel in ['EE', 'ME', 'AE', 'BE'] &&
+        data.numericScore is int && data.numericScore >= 0 && data.numericScore <= 100 &&
+        isValidTerm(data.term) &&
+        data.academicYear is string && data.academicYear.size() >= 4 && data.academicYear.size() <= 10 &&
+        isOptString(data, 'coreCompetency', 80) &&
+        isOptString(data, 'evidenceNote', 500) &&
+        isOptString(data, 'teacherRemark', 500) &&
+        data.assessedBy is string && data.assessedBy.size() >= 2 && data.assessedBy.size() <= 100 &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidAttendanceRecord(data, userId) {
+      return data.userId is string && data.userId == userId &&
+        data.studentId is string && isValidId(data.studentId) &&
+        data.studentName is string && data.studentName.size() >= 2 && data.studentName.size() <= 100 &&
+        data.gradeLevel is string && data.gradeLevel.size() >= 2 && data.gradeLevel.size() <= 30 &&
+        data.dateKey is string && data.dateKey.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') &&
+        data.status in ['PRESENT', 'ABSENT', 'LATE', 'EXCUSED'] &&
+        isValidTerm(data.term) &&
+        isOptString(data, 'note', 300) &&
+        data.recordedBy is string && data.recordedBy.size() >= 2 && data.recordedBy.size() <= 100 &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidAssignment(data, userId) {
+      return data.userId is string && data.userId == userId &&
+        data.title is string && data.title.size() >= 2 && data.title.size() <= 140 &&
+        data.learningArea is string && data.learningArea.size() >= 2 && data.learningArea.size() <= 80 &&
+        data.strand is string && data.strand.size() >= 2 && data.strand.size() <= 120 &&
+        data.gradeLevel is string && data.gradeLevel.size() >= 2 && data.gradeLevel.size() <= 30 &&
+        data.dueDate is string && data.dueDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') &&
+        data.assignmentType in ['PRACTICAL', 'WRITTEN', 'PROJECT', 'QUIZ'] &&
+        data.status in ['ACTIVE', 'SUBMITTED', 'GRADED'] &&
+        data.description is string && data.description.size() >= 1 && data.description.size() <= 1000 &&
+        data.maxScore is int && data.maxScore >= 1 && data.maxScore <= 1000 &&
+        data.createdBy is string && data.createdBy.size() >= 2 && data.createdBy.size() <= 100 &&
+        data.submittedCount is int && data.submittedCount >= 0 && data.submittedCount <= 1000 &&
+        data.totalCount is int && data.totalCount >= 0 && data.totalCount <= 1000 &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidLearningResource(data, userId) {
+      return data.userId is string && data.userId == userId &&
+        data.title is string && data.title.size() >= 2 && data.title.size() <= 140 &&
+        data.learningArea is string && data.learningArea.size() >= 2 && data.learningArea.size() <= 80 &&
+        data.gradeLevel is string && data.gradeLevel.size() >= 2 && data.gradeLevel.size() <= 30 &&
+        data.strand is string && data.strand.size() >= 2 && data.strand.size() <= 120 &&
+        data.resourceType in ['TEXTBOOK', 'GUIDE', 'WORKSHEET', 'NOTES'] &&
+        data.summary is string && data.summary.size() >= 2 && data.summary.size() <= 400 &&
+        data.contentBody is string && data.contentBody.size() >= 10 && data.contentBody.size() <= 12000 &&
+        data.chapterCount is int && data.chapterCount >= 1 && data.chapterCount <= 100 &&
+        data.readingTimeMin is int && data.readingTimeMin >= 1 && data.readingTimeMin <= 600 &&
+        data.offlinePinned is bool &&
+        data.authorName is string && data.authorName.size() >= 2 && data.authorName.size() <= 100 &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidAnnouncement(data, userId) {
+      return data.userId is string && data.userId == userId &&
+        data.title is string && data.title.size() >= 2 && data.title.size() <= 140 &&
+        data.body is string && data.body.size() >= 2 && data.body.size() <= 2000 &&
+        data.category in ['ACADEMIC', 'EVENT', 'FEES', 'CBC', 'URGENT'] &&
+        data.targetAudience in ['ALL', 'TEACHERS', 'PARENTS', 'STUDENTS'] &&
+        data.authorName is string && data.authorName.size() >= 2 && data.authorName.size() <= 100 &&
+        data.pinned is bool &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    // --- USER WORKSPACE ROOT ---
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+
+      allow create: if isOwner(userId) &&
+        isValidId(userId) &&
+        incoming().keys().hasAll(['userId', 'displayName', 'schoolName', 'workspaceRole', 'currentTerm', 'academicYear', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['userId', 'displayName', 'schoolName', 'schoolCode', 'county', 'workspaceRole', 'currentTerm', 'academicYear', 'selectedStudentId', 'seeded', 'createdAt', 'updatedAt']) &&
+        isValidUserProfile(incoming(), userId);
+
+      allow update: if isOwner(userId) &&
+        isValidId(userId) &&
+        isValidUserProfile(incoming(), userId) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'schoolName', 'schoolCode', 'county', 'workspaceRole', 'currentTerm', 'academicYear', 'selectedStudentId', 'seeded', 'updatedAt']);
+
+      allow delete: if isOwner(userId) && isValidId(userId);
+
+      // --- STUDENTS ---
+      match /students/{studentId} {
+        allow list: if isOwner(userId);
+        allow get: if isOwner(userId) && isValidId(studentId);
+
+        allow create: if isOwner(userId) &&
+          isValidId(studentId) &&
+          incoming().keys().hasAll(['userId', 'fullName', 'upiNumber', 'gradeLevel', 'stream', 'pathway', 'parentName', 'feeBalanceKes', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'fullName', 'upiNumber', 'gradeLevel', 'stream', 'pathway', 'parentName', 'parentPhone', 'feeBalanceKes', 'gender', 'createdAt', 'updatedAt']) &&
+          isValidStudent(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+          isValidId(studentId) &&
+          isValidStudent(incoming(), userId) &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'upiNumber', 'gradeLevel', 'stream', 'pathway', 'parentName', 'parentPhone', 'feeBalanceKes', 'gender', 'updatedAt']);
+
+        allow delete: if isOwner(userId) && isValidId(studentId);
+      }
+
+      // --- CBC ASSESSMENTS ---
+      match /assessments/{assessmentId} {
+        allow list: if isOwner(userId);
+        allow get: if isOwner(userId) && isValidId(assessmentId);
+
+        allow create: if isOwner(userId) &&
+          isValidId(assessmentId) &&
+          incoming().keys().hasAll(['userId', 'studentId', 'studentName', 'gradeLevel', 'learningArea', 'strand', 'competencyLevel', 'numericScore', 'term', 'academicYear', 'assessedBy', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'studentId', 'studentName', 'gradeLevel', 'learningArea', 'strand', 'subStrand', 'competencyLevel', 'numericScore', 'term', 'academicYear', 'coreCompetency', 'evidenceNote', 'teacherRemark', 'assessedBy', 'createdAt', 'updatedAt']) &&
+          isValidCbcAssessment(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+          isValidId(assessmentId) &&
+          isValidCbcAssessment(incoming(), userId) &&
+          incoming().userId == existing().userId &&
+          incoming().studentId == existing().studentId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['studentName', 'gradeLevel', 'learningArea', 'strand', 'subStrand', 'competencyLevel', 'numericScore', 'term', 'academicYear', 'coreCompetency', 'evidenceNote', 'teacherRemark', 'assessedBy', 'updatedAt']);
+
+        allow delete: if isOwner(userId) && isValidId(assessmentId);
+      }
+
+      // --- ATTENDANCE ---
+      match /attendance/{attendanceId} {
+        allow list: if isOwner(userId);
+        allow get: if isOwner(userId) && isValidId(attendanceId);
+
+        allow create: if isOwner(userId) &&
+          isValidId(attendanceId) &&
+          incoming().keys().hasAll(['userId', 'studentId', 'studentName', 'gradeLevel', 'dateKey', 'status', 'term', 'recordedBy', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'studentId', 'studentName', 'gradeLevel', 'dateKey', 'status', 'term', 'note', 'recordedBy', 'createdAt', 'updatedAt']) &&
+          isValidAttendanceRecord(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+          isValidId(attendanceId) &&
+          isValidAttendanceRecord(incoming(), userId) &&
+          incoming().userId == existing().userId &&
+          incoming().studentId == existing().studentId &&
+          incoming().dateKey == existing().dateKey &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['studentName', 'gradeLevel', 'status', 'term', 'note', 'recordedBy', 'updatedAt']);
+
+        allow delete: if isOwner(userId) && isValidId(attendanceId);
+      }
+
+      // --- ASSIGNMENTS ---
+      match /assignments/{assignmentId} {
+        allow list: if isOwner(userId);
+        allow get: if isOwner(userId) && isValidId(assignmentId);
+
+        allow create: if isOwner(userId) &&
+          isValidId(assignmentId) &&
+          incoming().keys().hasAll(['userId', 'title', 'learningArea', 'strand', 'gradeLevel', 'dueDate', 'assignmentType', 'status', 'description', 'maxScore', 'createdBy', 'submittedCount', 'totalCount', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'title', 'learningArea', 'strand', 'gradeLevel', 'dueDate', 'assignmentType', 'status', 'description', 'maxScore', 'createdBy', 'submittedCount', 'totalCount', 'createdAt', 'updatedAt']) &&
+          isValidAssignment(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+          isValidId(assignmentId) &&
+          isValidAssignment(incoming(), userId) &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['title', 'learningArea', 'strand', 'gradeLevel', 'dueDate', 'assignmentType', 'status', 'description', 'maxScore', 'createdBy', 'submittedCount', 'totalCount', 'updatedAt']);
+
+        allow delete: if isOwner(userId) && isValidId(assignmentId);
+      }
+
+      // --- LEARNING RESOURCES / DIGITAL TEXTBOOKS ---
+      match /resources/{resourceId} {
+        allow list: if isOwner(userId);
+        allow get: if isOwner(userId) && isValidId(resourceId);
+
+        allow create: if isOwner(userId) &&
+          isValidId(resourceId) &&
+          incoming().keys().hasAll(['userId', 'title', 'learningArea', 'gradeLevel', 'strand', 'resourceType', 'summary', 'contentBody', 'chapterCount', 'readingTimeMin', 'offlinePinned', 'authorName', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'title', 'learningArea', 'gradeLevel', 'strand', 'resourceType', 'summary', 'contentBody', 'chapterCount', 'readingTimeMin', 'offlinePinned', 'authorName', 'createdAt', 'updatedAt']) &&
+          isValidLearningResource(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+          isValidId(resourceId) &&
+          isValidLearningResource(incoming(), userId) &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['title', 'learningArea', 'gradeLevel', 'strand', 'resourceType', 'summary', 'contentBody', 'chapterCount', 'readingTimeMin', 'offlinePinned', 'authorName', 'updatedAt']);
+
+        allow delete: if isOwner(userId) && isValidId(resourceId);
+      }
+
+      // --- ANNOUNCEMENTS ---
+      match /announcements/{announcementId} {
+        allow list: if isOwner(userId);
+        allow get: if isOwner(userId) && isValidId(announcementId);
+
+        allow create: if isOwner(userId) &&
+          isValidId(announcementId) &&
+          incoming().keys().hasAll(['userId', 'title', 'body', 'category', 'targetAudience', 'authorName', 'pinned', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'title', 'body', 'category', 'targetAudience', 'authorName', 'pinned', 'createdAt', 'updatedAt']) &&
+          isValidAnnouncement(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+          isValidId(announcementId) &&
+          isValidAnnouncement(incoming(), userId) &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['title', 'body', 'category', 'targetAudience', 'authorName', 'pinned', 'updatedAt']);
+
+        allow delete: if isOwner(userId) && isValidId(announcementId);
+      }
+    }
+  }
+}
