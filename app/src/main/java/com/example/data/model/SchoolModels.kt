@@ -6,21 +6,222 @@ import com.google.firebase.firestore.DocumentId
 import com.google.firebase.firestore.IgnoreExtraProperties
 import com.google.firebase.firestore.ServerTimestamp
 
-enum class WorkspaceRole(val label: String, val subtitle: String) {
-    ADMIN("Administrator", "School-wide oversight, staff & learners"),
-    TEACHER("Teacher", "CBC grading, attendance & assignments"),
-    PARENT("Parent", "Track child's live attendance & grades"),
-    STUDENT("Student", "Assignments, textbooks & my CBC progress");
+enum class SchoolCategory(
+    val label: String,
+    val shortLabel: String,
+    val gradeRange: String,
+    val structureSummary: String
+) {
+    COMPREHENSIVE(
+        label = "Comprehensive School",
+        shortLabel = "Comprehensive",
+        gradeRange = "Grades 1–9",
+        structureSummary = "Unified Primary (Grades 1–6) & Junior School (Grades 7–9) under 1 Principal & 2 Deputy Principals."
+    ),
+    SENIOR_SECONDARY(
+        label = "Senior School",
+        shortLabel = "Senior School",
+        gradeRange = "Grades 10–12",
+        structureSummary = "Specialized upper tier offering STEM, Social Sciences, and Arts & Sports Science pathways."
+    );
+
+    companion object {
+        fun fromRaw(raw: String?): SchoolCategory =
+            entries.firstOrNull { it.name == raw } ?: COMPREHENSIVE
+    }
+}
+
+enum class RoleCategory(val label: String) {
+    EXECUTIVE("Executive Leadership"),
+    GOVERNANCE("Statutory Governance (2026 Act)"),
+    ACADEMIC_PASTORAL("Teaching & Specialist Roles"),
+    COMMUNITY("Parents, Learners & System")
+}
+
+enum class WorkspaceRole(
+    val label: String,
+    val shortBadge: String,
+    val category: RoleCategory,
+    val subtitle: String,
+    val duties: String
+) {
+    // A. Institutional Executive Leadership (Basic Education Act, 2026)
+    PRINCIPAL(
+        label = "Principal (HOI)",
+        shortBadge = "PRINCIPAL",
+        category = RoleCategory.EXECUTIVE,
+        subtitle = "Head of Institution & Secretary to the BOM",
+        duties = "Accounting officer, overall curriculum leadership, teacher supervision & policy execution."
+    ),
+    DEPUTY_PRINCIPAL_PRIMARY(
+        label = "Deputy Principal (Primary)",
+        shortBadge = "DP PRIMARY",
+        category = RoleCategory.EXECUTIVE,
+        subtitle = "Comprehensive School • Grades 1–6 wing",
+        duties = "Manages Lower & Upper Primary operations, timetabling, learner welfare & CBC designs."
+    ),
+    DEPUTY_PRINCIPAL_JSS(
+        label = "Deputy Principal (Junior School)",
+        shortBadge = "DP JSS",
+        category = RoleCategory.EXECUTIVE,
+        subtitle = "Comprehensive School • Grades 7–9 cadre",
+        duties = "Leads distinct JSS teacher cadre, science labs, formative records & Grade 10 readiness."
+    ),
+    DEPUTY_PRINCIPAL_SENIOR(
+        label = "Deputy Principal (Senior)",
+        shortBadge = "DP SENIOR",
+        category = RoleCategory.EXECUTIVE,
+        subtitle = "Senior School • Grades 10–12 operations",
+        duties = "Coordinates Senior School pathways, internal quality assurance & learner discipline."
+    ),
+
+    // B. Statutory Governance & Oversight Bodies (2026 Act)
+    BOM_MEMBER(
+        label = "BOM Member",
+        shortBadge = "BOM",
+        category = RoleCategory.GOVERNANCE,
+        subtitle = "Lean 9-member Board of Management",
+        duties = "Approves school budgets, infrastructure, strategic plans & statutory oversight."
+    ),
+    PTA_MEMBER(
+        label = "PTA Representative",
+        shortBadge = "PTA",
+        category = RoleCategory.GOVERNANCE,
+        subtitle = "Parents Teachers Association",
+        duties = "Bridges communication between parents, school leadership & the Board of Management."
+    ),
+    CEB_OFFICER(
+        label = "County Education Board",
+        shortBadge = "CEB",
+        category = RoleCategory.GOVERNANCE,
+        subtitle = "County-level MoE oversight & compliance",
+        duties = "Monitors school registration, standards, equity & national policy alignment."
+    ),
+
+    // C. Specialized Academic, Pastoral & Teaching Roles
+    DEAN_OF_STUDENTS(
+        label = "Dean of Students",
+        shortBadge = "DEAN",
+        category = RoleCategory.ACADEMIC_PASTORAL,
+        subtitle = "Guidance, counselling & pathway advisory",
+        duties = "Supports psychosocial welfare, discipline & guides Grade 9→10 pathway placement."
+    ),
+    ICT_TEACHER(
+        label = "ICT Teacher",
+        shortBadge = "ICT",
+        category = RoleCategory.ACADEMIC_PASTORAL,
+        subtitle = "Digital Coordinator & Kenya Education Cloud",
+        duties = "Manages digital textbooks, offline rural sync, e-learning & digital literacy assessments."
+    ),
+    HOD_SENIOR_MASTER(
+        label = "Senior Master / HoD",
+        shortBadge = "HOD",
+        category = RoleCategory.ACADEMIC_PASTORAL,
+        subtitle = "Head of Department / Pathway Track",
+        duties = "Leads STEM, Social Sciences, or Arts & Sports departments and Heads of Tracks."
+    ),
+    SENIOR_TEACHER(
+        label = "Senior Teacher",
+        shortBadge = "SR TEACHER",
+        category = RoleCategory.ACADEMIC_PASTORAL,
+        subtitle = "Promotional teacher leadership tier",
+        duties = "Mentors teachers, leads internal quality assurance & strand moderation."
+    ),
+    CLASS_TEACHER(
+        label = "Class Teacher",
+        shortBadge = "CLASS TCHR",
+        category = RoleCategory.ACADEMIC_PASTORAL,
+        subtitle = "Stream custodian, roll call & reports",
+        duties = "Daily attendance register, parent liaison, portfolio review & CBC report card sign-off."
+    ),
+    TEACHER(
+        label = "Subject Teacher",
+        shortBadge = "TEACHER",
+        category = RoleCategory.ACADEMIC_PASTORAL,
+        subtitle = "Learning area delivery & CBC grading",
+        duties = "Delivers KICD strands, evaluates EE–BE levels & publishes assignments."
+    ),
+
+    // D. Core Portal & Community Roles
+    ADMIN(
+        label = "Administrator",
+        shortBadge = "ADMIN",
+        category = RoleCategory.COMMUNITY,
+        subtitle = "School-wide digital workspace & roster",
+        duties = "Manages learners, notices, term settings, offline sync & school registration."
+    ),
+    PARENT(
+        label = "Parent / Guardian",
+        shortBadge = "PARENT",
+        category = RoleCategory.COMMUNITY,
+        subtitle = "Track child's live attendance & grades",
+        duties = "Views daily attendance, CBC mastery levels, report cards, notices & fee balances."
+    ),
+    STUDENT(
+        label = "Student / Learner",
+        shortBadge = "STUDENT",
+        category = RoleCategory.COMMUNITY,
+        subtitle = "Assignments, textbooks & my CBC progress",
+        duties = "Checks timetable, submits tasks, inspects pathway progress & reads offline books."
+    );
 
     val canEditAcademicRecords: Boolean
-        get() = this == ADMIN || this == TEACHER
+        get() = this !in setOf(PARENT, STUDENT, BOM_MEMBER, PTA_MEMBER, CEB_OFFICER)
 
     val canManageSchool: Boolean
-        get() = this == ADMIN
+        get() = this in setOf(
+            PRINCIPAL,
+            DEPUTY_PRINCIPAL_PRIMARY,
+            DEPUTY_PRINCIPAL_JSS,
+            DEPUTY_PRINCIPAL_SENIOR,
+            ADMIN
+        )
+
+    // ICT Teacher holds digital roster admin rights to add/remove learners alongside leadership.
+    val canManageStudents: Boolean
+        get() = canManageSchool || this == ICT_TEACHER
+
+    val canExportClassRegister: Boolean
+        get() = canEditAcademicRecords
+
+    val canViewGovernance: Boolean
+        get() = this in setOf(
+            PRINCIPAL,
+            DEPUTY_PRINCIPAL_PRIMARY,
+            DEPUTY_PRINCIPAL_JSS,
+            DEPUTY_PRINCIPAL_SENIOR,
+            BOM_MEMBER,
+            PTA_MEMBER,
+            CEB_OFFICER,
+            ADMIN
+        )
+
+    val isLearnerOrParentView: Boolean
+        get() = this == PARENT || this == STUDENT
+
+    val compatibleSecondaryRoles: List<WorkspaceRole>
+        get() = when (this) {
+            PRINCIPAL -> listOf(CLASS_TEACHER, TEACHER, HOD_SENIOR_MASTER, SENIOR_TEACHER, ICT_TEACHER, DEAN_OF_STUDENTS)
+            DEPUTY_PRINCIPAL_PRIMARY -> listOf(CLASS_TEACHER, TEACHER, SENIOR_TEACHER, DEAN_OF_STUDENTS, ICT_TEACHER)
+            DEPUTY_PRINCIPAL_JSS -> listOf(CLASS_TEACHER, TEACHER, HOD_SENIOR_MASTER, SENIOR_TEACHER, ICT_TEACHER, DEAN_OF_STUDENTS)
+            DEPUTY_PRINCIPAL_SENIOR -> listOf(CLASS_TEACHER, TEACHER, HOD_SENIOR_MASTER, SENIOR_TEACHER, ICT_TEACHER, DEAN_OF_STUDENTS)
+            DEAN_OF_STUDENTS -> listOf(CLASS_TEACHER, TEACHER, SENIOR_TEACHER, HOD_SENIOR_MASTER)
+            ICT_TEACHER -> listOf(CLASS_TEACHER, TEACHER, HOD_SENIOR_MASTER, SENIOR_TEACHER, ADMIN)
+            HOD_SENIOR_MASTER -> listOf(CLASS_TEACHER, TEACHER, SENIOR_TEACHER, ICT_TEACHER, DEAN_OF_STUDENTS)
+            SENIOR_TEACHER -> listOf(CLASS_TEACHER, TEACHER, ICT_TEACHER, HOD_SENIOR_MASTER)
+            CLASS_TEACHER -> listOf(TEACHER, ICT_TEACHER, SENIOR_TEACHER, DEAN_OF_STUDENTS)
+            TEACHER -> listOf(CLASS_TEACHER, ICT_TEACHER, DEAN_OF_STUDENTS, SENIOR_TEACHER)
+            ADMIN -> listOf(ICT_TEACHER, CLASS_TEACHER, TEACHER, BOM_MEMBER)
+            BOM_MEMBER -> listOf(PTA_MEMBER, PARENT)
+            PTA_MEMBER -> listOf(BOM_MEMBER, PARENT)
+            PARENT -> listOf(PTA_MEMBER, BOM_MEMBER)
+            CEB_OFFICER -> emptyList()
+            STUDENT -> emptyList()
+        }
 
     companion object {
         fun fromRaw(raw: String?): WorkspaceRole =
-            entries.firstOrNull { it.name == raw } ?: TEACHER
+            entries.firstOrNull { it.name == raw } ?: PRINCIPAL
     }
 }
 
@@ -162,10 +363,14 @@ data class UserProfile(
     @DocumentId val id: String = "",
     val userId: String = "",
     val displayName: String = "",
-    val schoolName: String = "Rift Valley CBC Academy",
+    val schoolName: String = "Rift Valley Comprehensive School",
     val schoolCode: String = "RV-2041",
     val county: String = "Nakuru",
-    val workspaceRole: String = WorkspaceRole.TEACHER.name,
+    val schoolCategory: String = SchoolCategory.COMPREHENSIVE.name,
+    val contactPhone: String = "",
+    val contactEmail: String = "",
+    val workspaceRole: String = WorkspaceRole.PRINCIPAL.name,
+    val secondaryRoles: List<String> = emptyList(),
     val currentTerm: String = "Term 1",
     val academicYear: String = "2026",
     val selectedStudentId: String = "",
@@ -174,6 +379,26 @@ data class UserProfile(
     @ServerTimestamp val updatedAt: Timestamp? = null
 ) {
     val roleEnum: WorkspaceRole get() = WorkspaceRole.fromRaw(workspaceRole)
+    val secondaryRoleEnums: List<WorkspaceRole>
+        get() {
+            val primary = roleEnum
+            val allowed = primary.compatibleSecondaryRoles.toSet()
+            return secondaryRoles
+                .mapNotNull { raw -> WorkspaceRole.entries.firstOrNull { it.name == raw } }
+                .filter { it != primary && it in allowed }
+                .distinct()
+        }
+    val allRoles: List<WorkspaceRole> get() = listOf(roleEnum) + secondaryRoleEnums
+    fun hasRole(role: WorkspaceRole): Boolean = allRoles.contains(role)
+    val effectiveCanEditAcademicRecords: Boolean get() = allRoles.any { it.canEditAcademicRecords }
+    val effectiveCanManageSchool: Boolean get() = allRoles.any { it.canManageSchool }
+    val effectiveCanManageStudents: Boolean get() = allRoles.any { it.canManageStudents }
+    val effectiveCanViewGovernance: Boolean get() = allRoles.any { it.canViewGovernance }
+    val effectiveCanExportRegister: Boolean get() = allRoles.any { it.canExportClassRegister }
+    val effectiveIsLearnerOrParentOnly: Boolean get() = allRoles.all { it.isLearnerOrParentView }
+    val combinedRoleSummary: String
+        get() = allRoles.joinToString(" + ") { it.label }
+    val schoolCategoryEnum: SchoolCategory get() = SchoolCategory.fromRaw(schoolCategory)
 }
 
 @Keep

@@ -153,7 +153,11 @@ class SchoolViewModel(
         displayName: String,
         schoolName: String,
         county: String,
+        schoolCategory: com.example.data.model.SchoolCategory,
+        contactPhone: String,
+        contactEmail: String,
         role: WorkspaceRole,
+        secondaryRoles: List<WorkspaceRole> = emptyList(),
         term: String,
         preloadSample: Boolean
     ) {
@@ -163,7 +167,11 @@ class SchoolViewModel(
                 displayName = displayName,
                 schoolName = schoolName,
                 county = county,
+                schoolCategory = schoolCategory,
+                contactPhone = contactPhone,
+                contactEmail = contactEmail,
                 role = role,
+                secondaryRoles = secondaryRoles,
                 currentTerm = term,
                 academicYear = "2026",
                 preloadSampleData = preloadSample
@@ -177,11 +185,59 @@ class SchoolViewModel(
         }
     }
 
+    fun updateSchoolCategory(category: com.example.data.model.SchoolCategory) {
+        viewModelScope.launch {
+            repository.switchSchoolCategory(category)
+                .onSuccess { emitMessage("School registered as ${category.label} (${category.gradeRange})") }
+                .onFailure { emitMessage(friendlyFirestoreMessage(it, "Could not update school category")) }
+        }
+    }
+
+    fun updateContactDetails(phone: String, email: String) {
+        viewModelScope.launch {
+            repository.updateContactDetails(phone, email)
+                .onSuccess { emitMessage("Contact phone and email saved") }
+                .onFailure { emitMessage(friendlyFirestoreMessage(it, "Could not save contact details")) }
+        }
+    }
+
     fun switchRole(role: WorkspaceRole) {
         viewModelScope.launch {
-            repository.switchWorkspaceRole(role)
-                .onSuccess { emitMessage("Switched to ${role.label} view") }
+            val currentSecondary = currentProfile()?.secondaryRoleEnums ?: emptyList()
+            repository.switchWorkspaceRole(role, currentSecondary)
+                .onSuccess { emitMessage("Switched primary role to ${role.label}") }
                 .onFailure { emitMessage(friendlyFirestoreMessage(it, "Could not switch role")) }
+        }
+    }
+
+    fun toggleSecondaryRole(role: WorkspaceRole) {
+        viewModelScope.launch {
+            val profile = currentProfile() ?: return@launch
+            val primary = profile.roleEnum
+            if (role == primary || role !in primary.compatibleSecondaryRoles) {
+                emitMessage("${role.label} cannot be paired with ${primary.label}")
+                return@launch
+            }
+            val current = profile.secondaryRoleEnums.toMutableList()
+            val added = if (role in current) {
+                current.remove(role)
+                false
+            } else {
+                if (current.size >= 5) {
+                    emitMessage("Maximum of 5 additional roles reached")
+                    return@launch
+                }
+                current.add(role)
+                true
+            }
+            repository.updateSecondaryRoles(primary, current)
+                .onSuccess {
+                    emitMessage(
+                        if (added) "Added ${role.label} as an additional role"
+                        else "Removed ${role.label} from additional roles"
+                    )
+                }
+                .onFailure { emitMessage(friendlyFirestoreMessage(it, "Could not update additional roles")) }
         }
     }
 

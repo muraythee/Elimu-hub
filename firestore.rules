@@ -40,13 +40,49 @@ service cloud.firestore {
     }
 
     // --- VALIDATION BLUEPRINTS ---
+    function isValidWorkspaceRole(role) {
+      return role in [
+        'PRINCIPAL',
+        'DEPUTY_PRINCIPAL_PRIMARY',
+        'DEPUTY_PRINCIPAL_JSS',
+        'DEPUTY_PRINCIPAL_SENIOR',
+        'BOM_MEMBER',
+        'PTA_MEMBER',
+        'CEB_OFFICER',
+        'DEAN_OF_STUDENTS',
+        'ICT_TEACHER',
+        'HOD_SENIOR_MASTER',
+        'SENIOR_TEACHER',
+        'CLASS_TEACHER',
+        'ADMIN',
+        'TEACHER',
+        'PARENT',
+        'STUDENT'
+      ];
+    }
+
+    function isValidSecondaryRoles(data) {
+      return !('secondaryRoles' in data) ||
+        (data.secondaryRoles is list &&
+         data.secondaryRoles.size() <= 5 &&
+         (data.secondaryRoles.size() < 1 || isValidWorkspaceRole(data.secondaryRoles[0])) &&
+         (data.secondaryRoles.size() < 2 || isValidWorkspaceRole(data.secondaryRoles[1])) &&
+         (data.secondaryRoles.size() < 3 || isValidWorkspaceRole(data.secondaryRoles[2])) &&
+         (data.secondaryRoles.size() < 4 || isValidWorkspaceRole(data.secondaryRoles[3])) &&
+         (data.secondaryRoles.size() < 5 || isValidWorkspaceRole(data.secondaryRoles[4])));
+    }
+
     function isValidUserProfile(data, userId) {
       return data.userId is string && data.userId == userId &&
         data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100 &&
         data.schoolName is string && data.schoolName.size() >= 1 && data.schoolName.size() <= 120 &&
         isOptString(data, 'schoolCode', 40) &&
         isOptString(data, 'county', 60) &&
-        data.workspaceRole in ['ADMIN', 'TEACHER', 'PARENT', 'STUDENT'] &&
+        (!('schoolCategory' in data) || data.schoolCategory in ['COMPREHENSIVE', 'SENIOR_SECONDARY']) &&
+        isOptString(data, 'contactPhone', 40) &&
+        isOptString(data, 'contactEmail', 120) &&
+        isValidWorkspaceRole(data.workspaceRole) &&
+        isValidSecondaryRoles(data) &&
         isValidTerm(data.currentTerm) &&
         data.academicYear is string && data.academicYear.size() >= 4 && data.academicYear.size() <= 10 &&
         isOptString(data, 'selectedStudentId', 128) &&
@@ -159,7 +195,7 @@ service cloud.firestore {
       allow create: if isOwner(userId) &&
         isValidId(userId) &&
         incoming().keys().hasAll(['userId', 'displayName', 'schoolName', 'workspaceRole', 'currentTerm', 'academicYear', 'createdAt', 'updatedAt']) &&
-        incoming().keys().hasOnly(['userId', 'displayName', 'schoolName', 'schoolCode', 'county', 'workspaceRole', 'currentTerm', 'academicYear', 'selectedStudentId', 'seeded', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['userId', 'displayName', 'schoolName', 'schoolCode', 'county', 'schoolCategory', 'contactPhone', 'contactEmail', 'workspaceRole', 'secondaryRoles', 'currentTerm', 'academicYear', 'selectedStudentId', 'seeded', 'createdAt', 'updatedAt']) &&
         isValidUserProfile(incoming(), userId);
 
       allow update: if isOwner(userId) &&
@@ -167,7 +203,7 @@ service cloud.firestore {
         isValidUserProfile(incoming(), userId) &&
         incoming().userId == existing().userId &&
         incoming().createdAt == existing().createdAt &&
-        incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'schoolName', 'schoolCode', 'county', 'workspaceRole', 'currentTerm', 'academicYear', 'selectedStudentId', 'seeded', 'updatedAt']);
+        incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'schoolName', 'schoolCode', 'county', 'schoolCategory', 'contactPhone', 'contactEmail', 'workspaceRole', 'secondaryRoles', 'currentTerm', 'academicYear', 'selectedStudentId', 'seeded', 'updatedAt']);
 
       allow delete: if isOwner(userId) && isValidId(userId);
 

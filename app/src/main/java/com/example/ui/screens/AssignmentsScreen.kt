@@ -82,7 +82,7 @@ fun AssignmentsScreen(
     onToggleStatus: (Assignment) -> Unit,
     onDeleteAssignment: (String) -> Unit
 ) {
-    val canEdit = profile.roleEnum.canEditAcademicRecords
+    val canEdit = profile.effectiveCanEditAcademicRecords
     var statusFilter by remember { mutableStateOf<AssignmentStatus?>(null) }
     var showAddSheet by remember { mutableStateOf(false) }
 
@@ -93,8 +93,8 @@ fun AssignmentsScreen(
     Box(modifier = Modifier.fillMaxSize()) {
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 104.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 108.dp),
+            verticalArrangement = Arrangement.spacedBy(18.dp)
         ) {
             item {
                 Column {

@@ -91,7 +91,7 @@ fun CbcAssessmentScreen(
     onDeleteAssessment: (String) -> Unit,
     onOpenReportCard: (String?) -> Unit
 ) {
-    val canEdit = profile.roleEnum.canEditAcademicRecords
+    val canEdit = profile.effectiveCanEditAcademicRecords
     var selectedStudentFilter by remember { mutableStateOf<String?>(null) }
     var selectedAreaFilter by remember { mutableStateOf("All") }
     var showCreateSheet by remember { mutableStateOf(false) }
@@ -108,8 +108,8 @@ fun CbcAssessmentScreen(
     Box(modifier = Modifier.fillMaxSize()) {
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 104.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 108.dp),
+            verticalArrangement = Arrangement.spacedBy(18.dp)
         ) {
             // CBC Assessment Banner
             item {

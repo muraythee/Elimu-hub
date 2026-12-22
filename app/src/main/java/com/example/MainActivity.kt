@@ -31,8 +31,10 @@ import androidx.compose.material.icons.rounded.Assignment
 import androidx.compose.material.icons.rounded.FactCheck
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.MenuBook
+import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -64,6 +66,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import com.example.data.ai.configureAppCheck
 import com.example.data.firebase.NetworkMonitor
 import com.example.data.firebase.RuralPreferences
 import com.example.data.firebase.SchoolRepository
@@ -78,9 +81,11 @@ import com.example.data.model.UserProfile
 import com.example.ui.auth.AuthScreen
 import com.example.ui.auth.OnboardingScreen
 import com.example.ui.auth.performSignOut
+import com.example.ui.components.AppearanceBottomSheet
 import com.example.ui.components.EmptyStateCard
 import com.example.ui.components.OfflineStatusChip
 import com.example.ui.components.RoleBadge
+import com.example.ui.screens.AiAssistantScreen
 import com.example.ui.screens.AssignmentsScreen
 import com.example.ui.screens.AttendanceScreen
 import com.example.ui.screens.CbcAssessmentScreen
@@ -88,11 +93,15 @@ import com.example.ui.screens.CbcReportCardScreen
 import com.example.ui.screens.HomeDashboardScreen
 import com.example.ui.screens.LibraryScreen
 import com.example.ui.screens.SyncAndProfileScreen
+import com.example.ui.theme.ColorPalettePreset
 import com.example.ui.theme.ElimuHubTheme
+import com.example.ui.theme.ThemeMode
+import com.example.ui.viewmodel.CbcAiViewModel
 import com.example.ui.viewmodel.SchoolViewModel
 import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.auth
+import kotlinx.coroutines.launch
 
 enum class MainTab(
     val label: String,
@@ -111,22 +120,51 @@ sealed interface OverlayRoute {
     data object None : OverlayRoute
     data class ReportCard(val studentId: String?) : OverlayRoute
     data object SyncAndProfile : OverlayRoute
+    data object AiAssistant : OverlayRoute
 }
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Must run before setContent, ViewModels, or any Firebase operation.
+        configureAppCheck(this, intent)
         enableEdgeToEdge()
         setContent {
-            ElimuHubTheme {
-                AppRoot()
+            val ruralPrefs = remember { RuralPreferences(applicationContext) }
+            var themeMode by remember { mutableStateOf(ThemeMode.fromRaw(ruralPrefs.themeMode)) }
+            var colorPalette by remember { mutableStateOf(ColorPalettePreset.fromRaw(ruralPrefs.colorPalette)) }
+
+            val handleThemeMode: (ThemeMode) -> Unit = { mode ->
+                themeMode = mode
+                ruralPrefs.themeMode = mode.name
+            }
+            val handleColorPalette: (ColorPalettePreset) -> Unit = { palette ->
+                colorPalette = palette
+                ruralPrefs.colorPalette = palette.name
+            }
+
+            ElimuHubTheme(
+                themeMode = themeMode,
+                colorPalette = colorPalette
+            ) {
+                AppRoot(
+                    themeMode = themeMode,
+                    colorPalette = colorPalette,
+                    onSelectThemeMode = handleThemeMode,
+                    onSelectPalette = handleColorPalette
+                )
             }
         }
     }
 }
 
 @Composable
-private fun AppRoot() {
+private fun AppRoot(
+    themeMode: ThemeMode,
+    colorPalette: ColorPalettePreset,
+    onSelectThemeMode: (ThemeMode) -> Unit,
+    onSelectPalette: (ColorPalettePreset) -> Unit
+) {
     var currentUser by remember { mutableStateOf(Firebase.auth.currentUser) }
     DisposableEffect(Unit) {
         val listener = FirebaseAuth.AuthStateListener { auth ->
@@ -143,7 +181,11 @@ private fun AppRoot() {
         key(user.uid) {
             AuthenticatedSchoolShell(
                 currentUserId = user.uid,
-                defaultUserName = user.displayName ?: user.email?.substringBefore("@") ?: "Educator"
+                defaultUserName = user.displayName ?: user.email?.substringBefore("@") ?: "Educator",
+                themeMode = themeMode,
+                colorPalette = colorPalette,
+                onSelectThemeMode = onSelectThemeMode,
+                onSelectPalette = onSelectPalette
             )
         }
     }
@@ -152,7 +194,11 @@ private fun AppRoot() {
 @Composable
 private fun AuthenticatedSchoolShell(
     currentUserId: String,
-    defaultUserName: String
+    defaultUserName: String,
+    themeMode: ThemeMode,
+    colorPalette: ColorPalettePreset,
+    onSelectThemeMode: (ThemeMode) -> Unit,
+    onSelectPalette: (ColorPalettePreset) -> Unit
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -185,6 +231,9 @@ private fun AuthenticatedSchoolShell(
     val syncMetadata by vm.syncMetadata.collectAsStateWithLifecycle()
     val dataSaver by vm.dataSaverEnabled.collectAsStateWithLifecycle()
     val lastSynced by vm.lastSyncedEpochMs.collectAsStateWithLifecycle()
+    val aiVm: CbcAiViewModel = viewModel(key = "${currentUserId}_ai")
+    val aiState by aiVm.uiState.collectAsStateWithLifecycle()
+
     val isBusy by vm.isBusy.collectAsStateWithLifecycle()
 
     LaunchedEffect(vm) {
@@ -195,6 +244,7 @@ private fun AuthenticatedSchoolShell(
 
     var currentTab by remember { mutableStateOf(MainTab.HOME) }
     var overlay by remember { mutableStateOf<OverlayRoute>(OverlayRoute.None) }
+    var showAppearanceSheet by remember { mutableStateOf(false) }
 
     when (val pState = profileState) {
         is UiState.Loading -> {
@@ -233,8 +283,8 @@ private fun AuthenticatedSchoolShell(
                 OnboardingScreen(
                     initialDisplayName = defaultUserName,
                     isBusy = isBusy,
-                    onComplete = { name, school, county, role, term, preload ->
-                        vm.completeOnboarding(name, school, county, role, term, preload)
+                    onComplete = { name, school, county, category, phone, email, role, secondaryRoles, term, preload ->
+                        vm.completeOnboarding(name, school, county, category, phone, email, role, secondaryRoles, term, preload)
                     }
                 )
             } else {
@@ -262,7 +312,7 @@ private fun AuthenticatedSchoolShell(
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                                            .padding(start = 20.dp, end = 8.dp, top = 8.dp, bottom = 6.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.SpaceBetween
                                     ) {
@@ -273,16 +323,29 @@ private fun AuthenticatedSchoolShell(
                                                 fontWeight = FontWeight.Bold,
                                                 color = MaterialTheme.colorScheme.primary
                                             )
-                                            Spacer(Modifier.width(8.dp))
+                                            Spacer(Modifier.width(10.dp))
                                             RoleBadge(
                                                 role = profile.roleEnum,
+                                                extraRoleCount = profile.secondaryRoleEnums.size,
                                                 onClick = { overlay = OverlayRoute.SyncAndProfile }
                                             )
                                         }
-                                        OfflineStatusChip(
-                                            syncMetadata = syncMetadata,
-                                            onClick = { overlay = OverlayRoute.SyncAndProfile }
-                                        )
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            OfflineStatusChip(
+                                                syncMetadata = syncMetadata,
+                                                onClick = { overlay = OverlayRoute.SyncAndProfile }
+                                            )
+                                            IconButton(
+                                                onClick = { showAppearanceSheet = true },
+                                                modifier = Modifier.testTag("open_theme_sheet_button")
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Rounded.Palette,
+                                                    contentDescription = "Appearance and theme",
+                                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
+                                        }
                                     }
                                 }
                             }
@@ -358,10 +421,17 @@ private fun AuthenticatedSchoolShell(
                                             dataSaverEnabled = dataSaver,
                                             lastSyncedEpochMs = lastSynced,
                                             pinnedBooksCount = resources.count { it.offlinePinned },
+                                            themeMode = themeMode,
+                                            colorPalette = colorPalette,
+                                            onSelectThemeMode = onSelectThemeMode,
+                                            onSelectPalette = onSelectPalette,
                                             onBack = { overlay = OverlayRoute.None },
                                             onSyncNow = { vm.syncNow() },
                                             onToggleDataSaver = { vm.setDataSaver(it) },
                                             onSwitchRole = { vm.switchRole(it) },
+                                            onToggleSecondaryRole = { vm.toggleSecondaryRole(it) },
+                                            onUpdateSchoolCategory = { vm.updateSchoolCategory(it) },
+                                            onUpdateContact = { phone, email -> vm.updateContactDetails(phone, email) },
                                             onChangeTerm = { vm.updateTerm(it) },
                                             onAddStudent = { name, upi, grade, stream, pathway, pName, pPhone, fee, gender, ok ->
                                                 vm.addStudent(name, upi, grade, stream, pathway, pName, pPhone, fee, gender, ok)
@@ -369,6 +439,16 @@ private fun AuthenticatedSchoolShell(
                                             onDeleteStudent = { id, name -> vm.deleteStudent(id, name) },
                                             onLoadSampleData = { vm.loadSampleData() },
                                             onSignOut = { performSignOut(context, scope) }
+                                        )
+                                    }
+                                    OverlayRoute.AiAssistant -> {
+                                        AiAssistantScreen(
+                                            profile = profile,
+                                            isOnline = syncMetadata.isOnline,
+                                            aiState = aiState,
+                                            onBack = { overlay = OverlayRoute.None },
+                                            onAsk = { prompt -> aiVm.askAssistant(prompt, profile) },
+                                            onClear = { aiVm.clear() }
                                         )
                                     }
                                     OverlayRoute.None -> {
@@ -390,6 +470,7 @@ private fun AuthenticatedSchoolShell(
                                                     onOpenAssignments = { currentTab = MainTab.TASKS },
                                                     onOpenLibrary = { currentTab = MainTab.LIBRARY },
                                                     onOpenSyncCenter = { overlay = OverlayRoute.SyncAndProfile },
+                                                    onOpenAssistant = { overlay = OverlayRoute.AiAssistant },
                                                     onLoadSampleData = { vm.loadSampleData() },
                                                     onAddAnnouncement = { t, b, c, a, p, ok ->
                                                         vm.addAnnouncement(t, b, c, a, p, ok)
@@ -411,7 +492,10 @@ private fun AuthenticatedSchoolShell(
                                                     profile = profile,
                                                     students = students,
                                                     attendance = attendance,
-                                                    onMarkAttendance = { stu, d, st -> vm.markAttendance(stu, d, st) }
+                                                    onMarkAttendance = { stu, d, st -> vm.markAttendance(stu, d, st) },
+                                                    onExportFeedback = { msg ->
+                                                        scope.launch { snackbarHostState.showSnackbar(msg) }
+                                                    }
                                                 )
                                                 MainTab.TASKS -> AssignmentsScreen(
                                                     profile = profile,
@@ -437,6 +521,15 @@ private fun AuthenticatedSchoolShell(
                                 }
                             }
                         }
+                    }
+                    if (showAppearanceSheet) {
+                        AppearanceBottomSheet(
+                            themeMode = themeMode,
+                            colorPalette = colorPalette,
+                            onSelectThemeMode = onSelectThemeMode,
+                            onSelectPalette = onSelectPalette,
+                            onDismiss = { showAppearanceSheet = false }
+                        )
                     }
                 }
             }

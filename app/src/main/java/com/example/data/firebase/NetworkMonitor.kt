@@ -76,10 +76,20 @@ class RuralPreferences(context: Context) {
         get() = prefs.getLong(KEY_LAST_SYNC, 0L)
         set(value) = prefs.edit().putLong(KEY_LAST_SYNC, value).apply()
 
+    var themeMode: String
+        get() = prefs.getString(KEY_THEME_MODE, "SYSTEM") ?: "SYSTEM"
+        set(value) = prefs.edit().putString(KEY_THEME_MODE, value).apply()
+
+    var colorPalette: String
+        get() = prefs.getString(KEY_COLOR_PALETTE, "SAVANNAH") ?: "SAVANNAH"
+        set(value) = prefs.edit().putString(KEY_COLOR_PALETTE, value).apply()
+
     companion object {
         private const val PREFS_NAME = "elimuhub_rural_prefs"
         private const val KEY_DATA_SAVER = "data_saver_enabled"
         private const val KEY_AUTO_CACHE_BOOKS = "auto_cache_textbooks"
         private const val KEY_LAST_SYNC = "last_synced_epoch_ms"
+        private const val KEY_THEME_MODE = "theme_mode"
+        private const val KEY_COLOR_PALETTE = "color_palette"
     }
 }

@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -22,22 +23,29 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Assessment
 import androidx.compose.material.icons.rounded.AssignmentTurnedIn
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Campaign
+import androidx.compose.material.icons.rounded.Computer
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.FactCheck
+import androidx.compose.material.icons.rounded.Gavel
 import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.MenuBook
 import androidx.compose.material.icons.rounded.Payments
+import androidx.compose.material.icons.rounded.Psychology
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.TrendingUp
+import androidx.compose.material.icons.rounded.Workspaces
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -75,8 +83,8 @@ import com.example.data.model.AttendanceRecord
 import com.example.data.model.AttendanceStatus
 import com.example.data.model.AudienceType
 import com.example.data.model.CbcAssessment
-import com.example.data.model.CbcLevel
 import com.example.data.model.LearningResource
+import com.example.data.model.SchoolCategory
 import com.example.data.model.Student
 import com.example.data.model.UserProfile
 import com.example.data.model.WorkspaceRole
@@ -105,6 +113,7 @@ fun HomeDashboardScreen(
     onOpenAssignments: () -> Unit,
     onOpenLibrary: () -> Unit,
     onOpenSyncCenter: () -> Unit,
+    onOpenAssistant: () -> Unit,
     onLoadSampleData: () -> Unit,
     onAddAnnouncement: (String, String, AnnouncementCategory, AudienceType, Boolean, () -> Unit) -> Unit,
     onDeleteAnnouncement: (String) -> Unit
@@ -114,6 +123,7 @@ fun HomeDashboardScreen(
         students.firstOrNull { it.id == profile.selectedStudentId } ?: students.firstOrNull()
     }
     var showAnnouncementDialog by remember { mutableStateOf(false) }
+    var showAllNotices by remember { mutableStateOf(false) }
 
     val attendanceRate = remember(attendance) {
         if (attendance.isEmpty()) 0
@@ -122,23 +132,24 @@ fun HomeDashboardScreen(
     val pinnedBooks = remember(resources) { resources.count { it.offlinePinned } }
     val activeTasks = remember(assignments) { assignments.count { it.statusEnum == AssignmentStatus.ACTIVE } }
     val totalFees = remember(students) { students.sumOf { it.feeBalanceKes } }
+    val visibleNotices = if (showAllNotices) announcements else announcements.take(3)
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 100.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 108.dp),
+        verticalArrangement = Arrangement.spacedBy(22.dp)
     ) {
-        // Role Hero Banner
+        // Spacious Hero Banner
         item {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(24.dp))
+                    .clip(RoundedCornerShape(26.dp))
                     .background(
                         Brush.linearGradient(
                             colors = listOf(
                                 MaterialTheme.colorScheme.primary,
-                                MaterialTheme.colorScheme.primary.copy(alpha = 0.86f)
+                                MaterialTheme.colorScheme.primary.copy(alpha = 0.84f)
                             )
                         )
                     )
@@ -148,77 +159,128 @@ fun HomeDashboardScreen(
                         painter = painterResource(id = R.drawable.img_hero_campus_1797759578203),
                         contentDescription = null,
                         contentScale = ContentScale.Crop,
-                        alpha = 0.22f,
+                        alpha = 0.16f,
                         modifier = Modifier.matchParentSize()
                     )
                 }
-                Column(modifier = Modifier.padding(20.dp)) {
-                    Text(
-                        text = "${profile.schoolName} • ${profile.currentTerm} ${profile.academicYear}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = Color.White.copy(alpha = 0.88f)
-                    )
-                    Spacer(Modifier.height(6.dp))
+                Column(modifier = Modifier.padding(22.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "${profile.schoolName} • ${profile.currentTerm}",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = Color.White.copy(alpha = 0.86f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = Color.White.copy(alpha = 0.18f)
+                        ) {
+                            Text(
+                                text = profile.schoolCategoryEnum.gradeRange,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color.White,
+                                maxLines = 1,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(10.dp))
                     Text(
                         text = when (role) {
-                            WorkspaceRole.ADMIN -> "School Command Center"
+                            WorkspaceRole.PRINCIPAL -> "Principal's Hub"
+                            WorkspaceRole.DEPUTY_PRINCIPAL_PRIMARY -> "Primary Wing Hub"
+                            WorkspaceRole.DEPUTY_PRINCIPAL_JSS -> "Junior School Hub"
+                            WorkspaceRole.DEPUTY_PRINCIPAL_SENIOR -> "Senior School Hub"
+                            WorkspaceRole.BOM_MEMBER -> "Board of Management"
+                            WorkspaceRole.PTA_MEMBER -> "PTA Liaison Hub"
+                            WorkspaceRole.CEB_OFFICER -> "County Oversight"
+                            WorkspaceRole.DEAN_OF_STUDENTS -> "Dean of Students"
+                            WorkspaceRole.ICT_TEACHER -> "ICT Coordination"
+                            WorkspaceRole.HOD_SENIOR_MASTER -> "Department Lead"
+                            WorkspaceRole.SENIOR_TEACHER -> "Senior Teacher Hub"
+                            WorkspaceRole.CLASS_TEACHER -> "Class Teacher Desk"
                             WorkspaceRole.TEACHER -> "Habari, ${profile.displayName.substringBefore(" ")}"
-                            WorkspaceRole.PARENT -> "Child Progress Tracker"
-                            WorkspaceRole.STUDENT -> "Welcome back, ${activeStudent?.fullName?.substringBefore(" ") ?: "Learner"}"
+                            WorkspaceRole.ADMIN -> "School Admin Hub"
+                            WorkspaceRole.PARENT -> "Child Progress"
+                            WorkspaceRole.STUDENT -> "Habari, ${activeStudent?.fullName?.substringBefore(" ") ?: "Learner"}"
                         },
                         style = MaterialTheme.typography.headlineMedium,
                         color = Color.White,
                         fontWeight = FontWeight.Bold
                     )
-                    Spacer(Modifier.height(4.dp))
+                    Spacer(Modifier.height(6.dp))
                     Text(
-                        text = when (role) {
-                            WorkspaceRole.ADMIN -> "${profile.county} County • Code ${profile.schoolCode} • Real-time CBC oversight"
-                            WorkspaceRole.TEACHER -> "Evaluate learners across strands, log attendance & publish CBC report cards."
-                            WorkspaceRole.PARENT -> "Live attendance, competency grades, and teacher remarks in one place."
-                            WorkspaceRole.STUDENT -> "Stay on top of assignments, CBC mastery, and offline digital textbooks."
+                        text = if (profile.secondaryRoleEnums.isNotEmpty()) {
+                            profile.combinedRoleSummary
+                        } else {
+                            "${profile.county} County • ${role.label}"
                         },
                         style = MaterialTheme.typography.bodySmall,
-                        color = Color.White.copy(alpha = 0.9f)
+                        color = Color.White.copy(alpha = 0.88f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
-                    Spacer(Modifier.height(14.dp))
+                    Spacer(Modifier.height(18.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         Button(
                             onClick = {
-                                when (role) {
-                                    WorkspaceRole.TEACHER, WorkspaceRole.ADMIN -> onOpenAssessments()
-                                    WorkspaceRole.PARENT, WorkspaceRole.STUDENT -> onOpenReportCard(activeStudent?.id)
+                                when {
+                                    profile.effectiveCanEditAcademicRecords -> onOpenAssessments()
+                                    profile.effectiveIsLearnerOrParentOnly -> onOpenReportCard(activeStudent?.id)
+                                    else -> onOpenSyncCenter()
                                 }
                             },
-                            shape = RoundedCornerShape(12.dp),
-                            colors = androidx.compose.material3.ButtonDefaults.buttonColors(
+                            shape = RoundedCornerShape(14.dp),
+                            colors = ButtonDefaults.buttonColors(
                                 containerColor = MaterialTheme.colorScheme.secondary,
                                 contentColor = Color.White
                             ),
                             modifier = Modifier.testTag("hero_primary_action")
                         ) {
                             Icon(
-                                if (role.canEditAcademicRecords) Icons.Rounded.Assessment else Icons.Rounded.Description,
+                                when {
+                                    profile.effectiveCanEditAcademicRecords -> Icons.Rounded.Assessment
+                                    profile.effectiveIsLearnerOrParentOnly -> Icons.Rounded.Description
+                                    else -> Icons.Rounded.Gavel
+                                },
                                 contentDescription = null,
                                 modifier = Modifier.size(18.dp)
                             )
                             Spacer(Modifier.width(6.dp))
                             Text(
-                                if (role.canEditAcademicRecords) "Assess Learner" else "Report Card"
+                                when {
+                                    profile.effectiveCanEditAcademicRecords -> "Assess Learner"
+                                    profile.effectiveIsLearnerOrParentOnly -> "Report Card"
+                                    else -> "School & Roles"
+                                }
                             )
                         }
                         OutlinedButton(
                             onClick = {
-                                if (role == WorkspaceRole.STUDENT) onOpenLibrary()
-                                else onOpenAttendance()
+                                when (role) {
+                                    WorkspaceRole.STUDENT, WorkspaceRole.ICT_TEACHER -> onOpenLibrary()
+                                    WorkspaceRole.BOM_MEMBER, WorkspaceRole.PTA_MEMBER, WorkspaceRole.CEB_OFFICER -> onOpenReportCard(activeStudent?.id)
+                                    else -> onOpenAttendance()
+                                }
                             },
-                            shape = RoundedCornerShape(12.dp),
-                            border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.65f)),
-                            colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(
-                                contentColor = Color.White
-                            )
+                            shape = RoundedCornerShape(14.dp),
+                            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.55f)),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White)
                         ) {
-                            Text(if (role == WorkspaceRole.STUDENT) "Textbooks" else "Attendance")
+                            Text(
+                                when (role) {
+                                    WorkspaceRole.STUDENT, WorkspaceRole.ICT_TEACHER -> "Textbooks"
+                                    WorkspaceRole.BOM_MEMBER, WorkspaceRole.PTA_MEMBER, WorkspaceRole.CEB_OFFICER -> "Reports"
+                                    else -> "Register"
+                                }
+                            )
                         }
                     }
                 }
@@ -230,7 +292,7 @@ fun HomeDashboardScreen(
             item {
                 EmptyStateCard(
                     title = "No CBC learners yet",
-                    subtitle = "Load realistic Kenyan CBC sample learners, strand assessments, attendance, and offline textbooks to explore right away.",
+                    subtitle = "Load Kenyan CBC sample learners, strand assessments, attendance, and offline textbooks to start right away.",
                     actionLabel = "Load CBC Sample School",
                     onAction = onLoadSampleData,
                     icon = Icons.Rounded.Groups
@@ -238,8 +300,62 @@ fun HomeDashboardScreen(
             }
         }
 
+        // Clean 4-Tile Quick Actions Row
+        item {
+            val primaryTileLabel = when {
+                profile.effectiveCanEditAcademicRecords -> "Assess"
+                profile.effectiveIsLearnerOrParentOnly -> "Report"
+                else -> "School"
+            }
+            val primaryTileIcon = when {
+                profile.effectiveCanEditAcademicRecords -> Icons.Rounded.Assessment
+                profile.effectiveIsLearnerOrParentOnly -> Icons.Rounded.Description
+                else -> Icons.Rounded.Gavel
+            }
+            val primaryTileAction: () -> Unit = when {
+                profile.effectiveCanEditAcademicRecords -> onOpenAssessments
+                profile.effectiveIsLearnerOrParentOnly -> ({ onOpenReportCard(activeStudent?.id) })
+                else -> onOpenSyncCenter
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                QuickActionTile(
+                    icon = primaryTileIcon,
+                    label = primaryTileLabel,
+                    onClick = primaryTileAction,
+                    modifier = Modifier.weight(1f),
+                    testTag = "quick_action_primary"
+                )
+                QuickActionTile(
+                    icon = Icons.Rounded.FactCheck,
+                    label = "Register",
+                    onClick = onOpenAttendance,
+                    modifier = Modifier.weight(1f),
+                    testTag = "quick_action_register"
+                )
+                QuickActionTile(
+                    icon = Icons.Rounded.AutoAwesome,
+                    label = "Assistant",
+                    onClick = onOpenAssistant,
+                    accent = MaterialTheme.colorScheme.secondary,
+                    modifier = Modifier.weight(1f),
+                    testTag = "open_ai_assistant_card"
+                )
+                QuickActionTile(
+                    icon = Icons.Rounded.MenuBook,
+                    label = "Library",
+                    onClick = onOpenLibrary,
+                    modifier = Modifier.weight(1f),
+                    testTag = "quick_action_library"
+                )
+            }
+        }
+
         // Parent / Student active learner selector
-        if ((role == WorkspaceRole.PARENT || role == WorkspaceRole.STUDENT) && students.isNotEmpty()) {
+        if (profile.effectiveIsLearnerOrParentOnly && students.isNotEmpty()) {
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
@@ -263,16 +379,20 @@ fun HomeDashboardScreen(
             }
         }
 
-        // KPI Grid (tailored per role)
+        // Airy 2-Card Primary KPI Row + Slim Secondary Glance Strip
         item {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 when (role) {
+                    WorkspaceRole.PRINCIPAL,
+                    WorkspaceRole.DEPUTY_PRINCIPAL_PRIMARY,
+                    WorkspaceRole.DEPUTY_PRINCIPAL_JSS,
+                    WorkspaceRole.DEPUTY_PRINCIPAL_SENIOR,
                     WorkspaceRole.ADMIN -> {
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             MetricCard(
                                 title = "Learners",
                                 value = "${students.size}",
-                                subtitle = "Active NEMIS profiles",
+                                subtitle = profile.schoolCategoryEnum.shortLabel,
                                 icon = Icons.Rounded.Groups,
                                 modifier = Modifier.weight(1f),
                                 onClick = onOpenSyncCenter
@@ -287,31 +407,114 @@ fun HomeDashboardScreen(
                                 onClick = onOpenAttendance
                             )
                         }
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        GlanceSummaryStrip(
+                            leftIcon = Icons.Rounded.Assessment,
+                            leftLabel = "${assessments.size} CBC logs",
+                            rightIcon = Icons.Rounded.Payments,
+                            rightLabel = formatKes(totalFees),
+                            onLeftClick = onOpenAssessments,
+                            onRightClick = onOpenSyncCenter
+                        )
+                    }
+                    WorkspaceRole.BOM_MEMBER,
+                    WorkspaceRole.PTA_MEMBER,
+                    WorkspaceRole.CEB_OFFICER -> {
+                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             MetricCard(
-                                title = "Assessments",
-                                value = "${assessments.size}",
-                                subtitle = "CBC strand logs",
-                                icon = Icons.Rounded.Assessment,
+                                title = "Enrollment",
+                                value = "${students.size}",
+                                subtitle = profile.schoolCategoryEnum.shortLabel,
+                                icon = Icons.Rounded.Groups,
+                                modifier = Modifier.weight(1f),
+                                onClick = onOpenSyncCenter
+                            )
+                            MetricCard(
+                                title = "Attendance",
+                                value = "$attendanceRate%",
+                                subtitle = "Compliance rate",
+                                icon = Icons.Rounded.FactCheck,
+                                accentColor = MaterialTheme.colorScheme.secondary,
+                                modifier = Modifier.weight(1f),
+                                onClick = onOpenAttendance
+                            )
+                        }
+                        GlanceSummaryStrip(
+                            leftIcon = Icons.Rounded.Gavel,
+                            leftLabel = "9 BOM seats",
+                            rightIcon = Icons.Rounded.Payments,
+                            rightLabel = formatKes(totalFees),
+                            onLeftClick = onOpenSyncCenter,
+                            onRightClick = onOpenSyncCenter
+                        )
+                    }
+                    WorkspaceRole.ICT_TEACHER -> {
+                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            MetricCard(
+                                title = "Learners",
+                                value = "${students.size}",
+                                subtitle = "Roster editable",
+                                icon = Icons.Rounded.Groups,
+                                modifier = Modifier.weight(1f),
+                                onClick = onOpenSyncCenter
+                            )
+                            MetricCard(
+                                title = "Pinned Books",
+                                value = "$pinnedBooks",
+                                subtitle = "Offline ready",
+                                icon = Icons.Rounded.MenuBook,
+                                accentColor = MaterialTheme.colorScheme.secondary,
+                                modifier = Modifier.weight(1f),
+                                onClick = onOpenLibrary
+                            )
+                        }
+                        GlanceSummaryStrip(
+                            leftIcon = Icons.Rounded.Computer,
+                            leftLabel = "${resources.size} digital assets",
+                            rightIcon = Icons.Rounded.Assessment,
+                            rightLabel = if (dataSaverEnabled) "Data Saver ON" else "${assessments.size} logs",
+                            onLeftClick = onOpenLibrary,
+                            onRightClick = onOpenSyncCenter
+                        )
+                    }
+                    WorkspaceRole.DEAN_OF_STUDENTS -> {
+                        val jssCount = students.count { it.gradeLevel in listOf("Grade 7", "Grade 8", "Grade 9") }
+                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            MetricCard(
+                                title = "Attendance",
+                                value = "$attendanceRate%",
+                                subtitle = "Welfare pulse",
+                                icon = Icons.Rounded.FactCheck,
+                                modifier = Modifier.weight(1f),
+                                onClick = onOpenAttendance
+                            )
+                            MetricCard(
+                                title = "G9→G10",
+                                value = "$jssCount",
+                                subtitle = "Pathway advisees",
+                                icon = Icons.Rounded.Psychology,
+                                accentColor = MaterialTheme.colorScheme.secondary,
                                 modifier = Modifier.weight(1f),
                                 onClick = onOpenAssessments
                             )
-                            MetricCard(
-                                title = "Fee Balances",
-                                value = formatKes(totalFees),
-                                subtitle = "Across enrolled learners",
-                                icon = Icons.Rounded.Payments,
-                                accentColor = MaterialTheme.colorScheme.tertiary,
-                                modifier = Modifier.weight(1f)
-                            )
                         }
+                        GlanceSummaryStrip(
+                            leftIcon = Icons.Rounded.Assessment,
+                            leftLabel = "${assessments.size} profiles",
+                            rightIcon = Icons.Rounded.AssignmentTurnedIn,
+                            rightLabel = "$activeTasks open tasks",
+                            onLeftClick = onOpenAssessments,
+                            onRightClick = onOpenAssignments
+                        )
                     }
+                    WorkspaceRole.HOD_SENIOR_MASTER,
+                    WorkspaceRole.SENIOR_TEACHER,
+                    WorkspaceRole.CLASS_TEACHER,
                     WorkspaceRole.TEACHER -> {
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             MetricCard(
-                                title = "CBC Evaluations",
+                                title = "Evaluations",
                                 value = "${assessments.size}",
-                                subtitle = "Across ${CbcCurriculum.learningAreas.size} areas",
+                                subtitle = "${CbcCurriculum.learningAreas.size} learning areas",
                                 icon = Icons.Rounded.Assessment,
                                 modifier = Modifier.weight(1f),
                                 onClick = onOpenAssessments
@@ -319,32 +522,21 @@ fun HomeDashboardScreen(
                             MetricCard(
                                 title = "Attendance",
                                 value = "$attendanceRate%",
-                                subtitle = "Recorded live",
+                                subtitle = "Digital register",
                                 icon = Icons.Rounded.FactCheck,
                                 accentColor = MaterialTheme.colorScheme.secondary,
                                 modifier = Modifier.weight(1f),
                                 onClick = onOpenAttendance
                             )
                         }
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            MetricCard(
-                                title = "Open Tasks",
-                                value = "$activeTasks",
-                                subtitle = "Assignments active",
-                                icon = Icons.Rounded.AssignmentTurnedIn,
-                                modifier = Modifier.weight(1f),
-                                onClick = onOpenAssignments
-                            )
-                            MetricCard(
-                                title = "Offline Books",
-                                value = "$pinnedBooks",
-                                subtitle = "Ready without Wi-Fi",
-                                icon = Icons.Rounded.MenuBook,
-                                accentColor = MaterialTheme.colorScheme.tertiary,
-                                modifier = Modifier.weight(1f),
-                                onClick = onOpenLibrary
-                            )
-                        }
+                        GlanceSummaryStrip(
+                            leftIcon = Icons.Rounded.AssignmentTurnedIn,
+                            leftLabel = "$activeTasks open tasks",
+                            rightIcon = Icons.Rounded.MenuBook,
+                            rightLabel = "$pinnedBooks offline books",
+                            onLeftClick = onOpenAssignments,
+                            onRightClick = onOpenLibrary
+                        )
                     }
                     WorkspaceRole.PARENT, WorkspaceRole.STUDENT -> {
                         val childAssessments = assessments.filter { it.studentId == activeStudent?.id }
@@ -355,11 +547,11 @@ fun HomeDashboardScreen(
                         val childRate = if (childAttendance.isEmpty()) 0 else (childPresent * 100) / childAttendance.size
                         val overall = CbcCurriculum.aggregateLevel(childAssessments)
 
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             MetricCard(
                                 title = "Overall CBC",
                                 value = overall.code,
-                                subtitle = overall.title,
+                                subtitle = overall.shortTitle,
                                 icon = Icons.Rounded.TrendingUp,
                                 modifier = Modifier.weight(1f),
                                 onClick = { onOpenReportCard(activeStudent?.id) }
@@ -374,25 +566,14 @@ fun HomeDashboardScreen(
                                 onClick = onOpenAttendance
                             )
                         }
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            MetricCard(
-                                title = "Due Tasks",
-                                value = "$activeTasks",
-                                subtitle = "Tap to view homework",
-                                icon = Icons.Rounded.AssignmentTurnedIn,
-                                modifier = Modifier.weight(1f),
-                                onClick = onOpenAssignments
-                            )
-                            MetricCard(
-                                title = if (role == WorkspaceRole.PARENT) "Fee Balance" else "Offline Books",
-                                value = if (role == WorkspaceRole.PARENT) formatKes(activeStudent?.feeBalanceKes ?: 0L) else "$pinnedBooks",
-                                subtitle = if (role == WorkspaceRole.PARENT) "Term 1 statement" else "Pinned textbooks",
-                                icon = if (role == WorkspaceRole.PARENT) Icons.Rounded.Payments else Icons.Rounded.MenuBook,
-                                accentColor = MaterialTheme.colorScheme.tertiary,
-                                modifier = Modifier.weight(1f),
-                                onClick = { if (role == WorkspaceRole.STUDENT) onOpenLibrary() }
-                            )
-                        }
+                        GlanceSummaryStrip(
+                            leftIcon = Icons.Rounded.AssignmentTurnedIn,
+                            leftLabel = "$activeTasks due tasks",
+                            rightIcon = if (role == WorkspaceRole.PARENT) Icons.Rounded.Payments else Icons.Rounded.MenuBook,
+                            rightLabel = if (role == WorkspaceRole.PARENT) formatKes(activeStudent?.feeBalanceKes ?: 0L) else "$pinnedBooks pinned books",
+                            onLeftClick = onOpenAssignments,
+                            onRightClick = { if (role == WorkspaceRole.STUDENT) onOpenLibrary() }
+                        )
                     }
                 }
             }
@@ -400,33 +581,34 @@ fun HomeDashboardScreen(
 
         // CBC Competency Distribution Card
         item {
-            val targetAssessments = if (role == WorkspaceRole.PARENT || role == WorkspaceRole.STUDENT) {
+            val targetAssessments = if (profile.effectiveIsLearnerOrParentOnly) {
                 assessments.filter { it.studentId == activeStudent?.id }
             } else assessments
 
             Surface(
-                shape = RoundedCornerShape(20.dp),
+                shape = RoundedCornerShape(22.dp),
                 color = MaterialTheme.colorScheme.surface,
-                tonalElevation = 1.dp,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Column(modifier = Modifier.padding(16.dp)) {
+                Column(modifier = Modifier.padding(20.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column {
+                        Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = if (role == WorkspaceRole.PARENT || role == WorkspaceRole.STUDENT) {
-                                    "${activeStudent?.fullName?.substringBefore(" ") ?: "Learner"}'s CBC Mastery"
+                                text = if (profile.effectiveIsLearnerOrParentOnly) {
+                                    "${activeStudent?.fullName?.substringBefore(" ") ?: "Learner"}'s Mastery"
                                 } else {
-                                    "School CBC Competency Pulse"
+                                    "CBC Competency Pulse"
                                 },
                                 style = MaterialTheme.typography.titleMedium
                             )
+                            Spacer(Modifier.height(2.dp))
                             Text(
-                                text = "${targetAssessments.size} strand evaluations • ${profile.currentTerm}",
+                                text = "${targetAssessments.size} evaluations • ${profile.currentTerm}",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -435,10 +617,10 @@ fun HomeDashboardScreen(
                             CbcLevelBadge(level = CbcCurriculum.aggregateLevel(targetAssessments))
                         }
                     }
-                    Spacer(Modifier.height(14.dp))
+                    Spacer(Modifier.height(16.dp))
                     CompetencyDistributionBar(assessments = targetAssessments)
-                    Spacer(Modifier.height(12.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Spacer(Modifier.height(14.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         QuickPillAction(
                             icon = Icons.Rounded.Description,
                             label = "Report Card",
@@ -447,7 +629,7 @@ fun HomeDashboardScreen(
                         )
                         QuickPillAction(
                             icon = Icons.Rounded.MenuBook,
-                            label = "Digital Library",
+                            label = "Library",
                             onClick = onOpenLibrary,
                             modifier = Modifier.weight(1f)
                         )
@@ -456,9 +638,111 @@ fun HomeDashboardScreen(
             }
         }
 
+        // Sleek 1-Row BOM Reference Banner
+        if (profile.effectiveCanViewGovernance) {
+            item {
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable(onClick = onOpenSyncCenter)
+                        .testTag("bom_snapshot_card")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(40.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.secondaryContainer),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                Icons.Rounded.Gavel,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                "9-Member BOM Governance",
+                                style = MaterialTheme.typography.titleSmall
+                            )
+                            Text(
+                                "Basic Education Act, 2026 • Tap to review",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Icon(
+                            Icons.AutoMirrored.Rounded.ArrowForward,
+                            contentDescription = "Open governance details",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+            }
+        }
+
+        // Senior School 3 CBC Pathways Snapshot
+        if (profile.schoolCategoryEnum == SchoolCategory.SENIOR_SECONDARY) {
+            item {
+                SectionHeader(
+                    title = "Senior Pathways (G10–G12)",
+                    actionLabel = "Details",
+                    onAction = onOpenSyncCenter
+                )
+            }
+            item {
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    CbcCurriculum.seniorPathways.forEach { pathway ->
+                        Surface(
+                            shape = RoundedCornerShape(18.dp),
+                            color = MaterialTheme.colorScheme.surface,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                            modifier = Modifier.width(214.dp)
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(
+                                        Icons.Rounded.Workspaces,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(pathway.name, style = MaterialTheme.typography.titleSmall)
+                                }
+                                Text(
+                                    pathway.tracks.joinToString(" • "),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         // Recent Child Attendance (for Parent/Student)
-        if ((role == WorkspaceRole.PARENT || role == WorkspaceRole.STUDENT) && activeStudent != null) {
-            val childAttendance = attendance.filter { it.studentId == activeStudent.id }.take(4)
+        if (profile.effectiveIsLearnerOrParentOnly && activeStudent != null) {
+            val childAttendance = attendance.filter { it.studentId == activeStudent.id }.take(3)
             if (childAttendance.isNotEmpty()) {
                 item {
                     SectionHeader(
@@ -469,14 +753,14 @@ fun HomeDashboardScreen(
                 }
                 item {
                     Surface(
-                        shape = RoundedCornerShape(18.dp),
+                        shape = RoundedCornerShape(20.dp),
                         color = MaterialTheme.colorScheme.surface,
-                        tonalElevation = 1.dp,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(
-                            modifier = Modifier.padding(14.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                            modifier = Modifier.padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
                             childAttendance.forEach { record ->
                                 Row(
@@ -512,24 +796,32 @@ fun HomeDashboardScreen(
             }
         }
 
-        // Today's Timetable Preview (Teacher / Student)
-        if (role == WorkspaceRole.TEACHER || role == WorkspaceRole.STUDENT) {
+        // Today's Timetable Preview (Teachers / Student)
+        if (role in setOf(
+                WorkspaceRole.TEACHER,
+                WorkspaceRole.CLASS_TEACHER,
+                WorkspaceRole.SENIOR_TEACHER,
+                WorkspaceRole.ICT_TEACHER,
+                WorkspaceRole.HOD_SENIOR_MASTER,
+                WorkspaceRole.STUDENT
+            )
+        ) {
             item {
                 SectionHeader(title = "Today's Timetable")
             }
             item {
                 Row(
                     modifier = Modifier.horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     CbcCurriculum.todayTimetable.forEach { slot ->
                         Surface(
-                            shape = RoundedCornerShape(16.dp),
+                            shape = RoundedCornerShape(18.dp),
                             color = MaterialTheme.colorScheme.surface,
-                            tonalElevation = 1.dp,
-                            modifier = Modifier.width(190.dp)
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                            modifier = Modifier.width(196.dp)
                         ) {
-                            Column(modifier = Modifier.padding(12.dp)) {
+                            Column(modifier = Modifier.padding(16.dp)) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Icon(
                                         Icons.Rounded.Schedule,
@@ -544,7 +836,7 @@ fun HomeDashboardScreen(
                                         color = MaterialTheme.colorScheme.secondary
                                     )
                                 }
-                                Spacer(Modifier.height(6.dp))
+                                Spacer(Modifier.height(8.dp))
                                 Text(
                                     slot.subject,
                                     style = MaterialTheme.typography.titleSmall,
@@ -565,12 +857,12 @@ fun HomeDashboardScreen(
             }
         }
 
-        // School Announcements & Notices
+        // School Notices (clean top 3 with Show All toggle)
         item {
             SectionHeader(
                 title = "School Notices",
-                actionLabel = if (role.canEditAcademicRecords) "Post Notice" else null,
-                onAction = if (role.canEditAcademicRecords) ({ showAnnouncementDialog = true }) else null
+                actionLabel = if (profile.effectiveCanEditAcademicRecords) "Post Notice" else null,
+                onAction = if (profile.effectiveCanEditAcademicRecords) ({ showAnnouncementDialog = true }) else null
             )
         }
 
@@ -583,14 +875,14 @@ fun HomeDashboardScreen(
                 )
             }
         } else {
-            items(announcements.take(6), key = { it.id }) { notice ->
+            items(visibleNotices, key = { it.id }) { notice ->
                 Surface(
-                    shape = RoundedCornerShape(18.dp),
+                    shape = RoundedCornerShape(20.dp),
                     color = MaterialTheme.colorScheme.surface,
-                    tonalElevation = 1.dp,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Column(modifier = Modifier.padding(14.dp)) {
+                    Column(modifier = Modifier.padding(18.dp)) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -615,12 +907,12 @@ fun HomeDashboardScreen(
                                     Text(
                                         text = "${notice.categoryEnum.label} • ${notice.audienceEnum.label}",
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.primary,
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer,
                                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                                     )
                                 }
                             }
-                            if (role.canEditAcademicRecords) {
+                            if (profile.effectiveCanEditAcademicRecords) {
                                 IconButton(onClick = { onDeleteAnnouncement(notice.id) }) {
                                     Icon(
                                         Icons.Rounded.DeleteOutline,
@@ -639,12 +931,24 @@ fun HomeDashboardScreen(
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                        Spacer(Modifier.height(6.dp))
+                        Spacer(Modifier.height(8.dp))
                         Text(
                             "Posted by ${notice.authorName}",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+                    }
+                }
+            }
+            if (announcements.size > 3) {
+                item {
+                    TextButton(
+                        onClick = { showAllNotices = !showAllNotices },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("toggle_all_notices")
+                    ) {
+                        Text(if (showAllNotices) "Show fewer notices" else "Show all ${announcements.size} notices")
                     }
                 }
             }
@@ -664,6 +968,124 @@ fun HomeDashboardScreen(
 }
 
 @Composable
+private fun QuickActionTile(
+    icon: ImageVector,
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    accent: Color = MaterialTheme.colorScheme.primary,
+    testTag: String = ""
+) {
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = modifier
+            .clickable(onClick = onClick)
+            .then(if (testTag.isNotEmpty()) Modifier.testTag(testTag) else Modifier)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 14.dp, horizontal = 6.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(44.dp)
+                    .clip(CircleShape)
+                    .background(accent.copy(alpha = 0.12f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = label,
+                    tint = accent,
+                    modifier = Modifier.size(21.dp)
+                )
+            }
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+@Composable
+private fun GlanceSummaryStrip(
+    leftIcon: ImageVector,
+    leftLabel: String,
+    rightIcon: ImageVector,
+    rightLabel: String,
+    onLeftClick: () -> Unit,
+    onRightClick: () -> Unit
+) {
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(12.dp))
+                    .clickable(onClick = onLeftClick)
+                    .padding(horizontal = 10.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center
+            ) {
+                Icon(leftIcon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    leftLabel,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .width(1.dp)
+                    .height(20.dp)
+                    .background(MaterialTheme.colorScheme.outlineVariant)
+            )
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(12.dp))
+                    .clickable(onClick = onRightClick)
+                    .padding(horizontal = 10.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center
+            ) {
+                Icon(rightIcon, contentDescription = null, tint = MaterialTheme.colorScheme.secondary, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    rightLabel,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun QuickPillAction(
     icon: ImageVector,
     label: String,
@@ -671,18 +1093,20 @@ private fun QuickPillAction(
     modifier: Modifier = Modifier
 ) {
     Surface(
-        shape = RoundedCornerShape(12.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant,
-        modifier = modifier.clickable(onClick = onClick)
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
+        modifier = modifier
+            .height(48.dp)
+            .clickable(onClick = onClick)
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            modifier = Modifier.padding(horizontal = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Center
         ) {
             Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(6.dp))
-            Text(label, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurface)
+            Text(label, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurface, maxLines = 1)
         }
     }
 }

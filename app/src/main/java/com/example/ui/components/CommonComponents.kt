@@ -12,10 +12,11 @@ import android.print.PrintAttributes
 import android.print.PrintDocumentAdapter
 import android.print.PrintDocumentInfo
 import android.print.PrintManager
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -26,18 +27,27 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.BrightnessAuto
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CloudDone
 import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.CloudSync
+import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.Inbox
+import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -80,6 +90,8 @@ import com.example.ui.theme.CbcMeBg
 import com.example.ui.theme.CbcMeBgDark
 import com.example.ui.theme.CbcMeFg
 import com.example.ui.theme.CbcMeFgDark
+import com.example.ui.theme.ColorPalettePreset
+import com.example.ui.theme.LocalIsDarkTheme
 import com.example.ui.theme.StatusAbsentBg
 import com.example.ui.theme.StatusAbsentFg
 import com.example.ui.theme.StatusExcusedBg
@@ -88,13 +100,14 @@ import com.example.ui.theme.StatusLateBg
 import com.example.ui.theme.StatusLateFg
 import com.example.ui.theme.StatusPresentBg
 import com.example.ui.theme.StatusPresentFg
+import com.example.ui.theme.ThemeMode
 import java.io.FileOutputStream
 import java.text.NumberFormat
 import java.util.Locale
 
 @Composable
 fun cbcColors(level: CbcLevel): Triple<Color, Color, Color> {
-    val dark = isSystemInDarkTheme()
+    val dark = LocalIsDarkTheme.current
     return when (level) {
         CbcLevel.EE -> Triple(if (dark) CbcEeBgDark else CbcEeBg, if (dark) CbcEeFgDark else CbcEeFg, CbcEeBar)
         CbcLevel.ME -> Triple(if (dark) CbcMeBgDark else CbcMeBg, if (dark) CbcMeFgDark else CbcMeFg, CbcMeBar)
@@ -104,11 +117,14 @@ fun cbcColors(level: CbcLevel): Triple<Color, Color, Color> {
 }
 
 @Composable
-fun attendanceColors(status: AttendanceStatus): Pair<Color, Color> = when (status) {
-    AttendanceStatus.PRESENT -> StatusPresentBg to StatusPresentFg
-    AttendanceStatus.LATE -> StatusLateBg to StatusLateFg
-    AttendanceStatus.ABSENT -> StatusAbsentBg to StatusAbsentFg
-    AttendanceStatus.EXCUSED -> StatusExcusedBg to StatusExcusedFg
+fun attendanceColors(status: AttendanceStatus): Pair<Color, Color> {
+    val dark = LocalIsDarkTheme.current
+    return when (status) {
+        AttendanceStatus.PRESENT -> if (dark) Color(0xFF064E3B) to Color(0xFFA7F3D0) else StatusPresentBg to StatusPresentFg
+        AttendanceStatus.LATE -> if (dark) Color(0xFF78350F) to Color(0xFFFDE68A) else StatusLateBg to StatusLateFg
+        AttendanceStatus.ABSENT -> if (dark) Color(0xFF7F1D1D) to Color(0xFFFECACA) else StatusAbsentBg to StatusAbsentFg
+        AttendanceStatus.EXCUSED -> if (dark) Color(0xFF0C4A6E) to Color(0xFFBAE6FD) else StatusExcusedBg to StatusExcusedFg
+    }
 }
 
 @Composable
@@ -158,21 +174,24 @@ fun AttendanceStatusPill(
 fun RoleBadge(
     role: WorkspaceRole,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    extraRoleCount: Int = 0
 ) {
     Surface(
         shape = RoundedCornerShape(50),
         color = MaterialTheme.colorScheme.secondaryContainer,
         modifier = modifier
+            .minimumInteractiveComponentSize()
             .clickable(onClick = onClick)
             .testTag("role_badge_button")
     ) {
         Text(
-            text = role.label.uppercase(Locale.getDefault()),
+            text = if (extraRoleCount > 0) "${role.shortBadge} +$extraRoleCount" else role.shortBadge,
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSecondaryContainer,
             fontWeight = FontWeight.Bold,
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+            maxLines = 1,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
         )
     }
 }
@@ -183,30 +202,32 @@ fun OfflineStatusChip(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val dark = LocalIsDarkTheme.current
     val (icon, label, bg, fg) = when {
         !syncMetadata.isOnline -> Quad(
             Icons.Rounded.CloudOff,
             if (syncMetadata.pendingCount > 0) "Offline • ${syncMetadata.pendingCount}" else "Offline",
-            CbcBeBg,
-            CbcBeFg
+            if (dark) CbcBeBgDark else CbcBeBg,
+            if (dark) CbcBeFgDark else CbcBeFg
         )
         syncMetadata.hasPendingWrites -> Quad(
             Icons.Rounded.CloudSync,
             "Syncing ${syncMetadata.pendingCount}",
-            CbcAeBg,
-            CbcAeFg
+            if (dark) CbcAeBgDark else CbcAeBg,
+            if (dark) CbcAeFgDark else CbcAeFg
         )
         else -> Quad(
             Icons.Rounded.CloudDone,
             "Synced",
-            CbcEeBg,
-            CbcEeFg
+            if (dark) CbcEeBgDark else CbcEeBg,
+            if (dark) CbcEeFgDark else CbcEeFg
         )
     }
     Surface(
         shape = RoundedCornerShape(50),
         color = bg,
         modifier = modifier
+            .minimumInteractiveComponentSize()
             .clickable(onClick = onClick)
             .testTag("sync_status_chip")
     ) {
@@ -307,14 +328,14 @@ fun MetricCard(
     onClick: (() -> Unit)? = null
 ) {
     Surface(
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(22.dp),
         color = containerColor,
-        tonalElevation = 1.dp,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         modifier = modifier.then(
             if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier
         )
     ) {
-        Column(modifier = Modifier.padding(14.dp)) {
+        Column(modifier = Modifier.padding(18.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -330,9 +351,9 @@ fun MetricCard(
                 )
                 Box(
                     modifier = Modifier
-                        .size(32.dp)
+                        .size(34.dp)
                         .clip(CircleShape)
-                        .background(accentColor.copy(alpha = 0.14f)),
+                        .background(accentColor.copy(alpha = 0.12f)),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
@@ -343,20 +364,153 @@ fun MetricCard(
                     )
                 }
             }
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(12.dp))
             Text(
                 text = value,
                 style = MaterialTheme.typography.headlineMedium,
                 color = MaterialTheme.colorScheme.onSurface,
                 fontWeight = FontWeight.Bold
             )
-            Spacer(Modifier.height(2.dp))
+            Spacer(Modifier.height(4.dp))
             Text(
                 text = subtitle,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+@Composable
+fun ThemeControlsCard(
+    themeMode: ThemeMode,
+    colorPalette: ColorPalettePreset,
+    onSelectThemeMode: (ThemeMode) -> Unit,
+    onSelectPalette: (ColorPalettePreset) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val isDark = LocalIsDarkTheme.current
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                "Display Mode",
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                ThemeMode.entries.forEach { mode ->
+                    val selected = themeMode == mode
+                    FilterChip(
+                        selected = selected,
+                        onClick = { onSelectThemeMode(mode) },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = when (mode) {
+                                    ThemeMode.SYSTEM -> Icons.Rounded.BrightnessAuto
+                                    ThemeMode.LIGHT -> Icons.Rounded.LightMode
+                                    ThemeMode.DARK -> Icons.Rounded.DarkMode
+                                },
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        },
+                        label = { Text(mode.shortLabel, maxLines = 1) },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("theme_mode_${mode.name.lowercase()}")
+                    )
+                }
+            }
+        }
+
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(
+                "Color Theme",
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                ColorPalettePreset.entries.forEach { preset ->
+                    val selected = colorPalette == preset
+                    val swatch = if (isDark) preset.swatchDark else preset.swatchLight
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier
+                            .clickable { onSelectPalette(preset) }
+                            .padding(vertical = 4.dp, horizontal = 2.dp)
+                            .testTag("palette_${preset.name.lowercase()}")
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(48.dp)
+                                .clip(CircleShape)
+                                .background(swatch),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (selected) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Check,
+                                    contentDescription = "${preset.label} selected",
+                                    tint = if (isDark) Color(0xFF0A0A0A) else Color.White,
+                                    modifier = Modifier.size(22.dp)
+                                )
+                            }
+                        }
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            text = preset.label,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun AppearanceBottomSheet(
+    themeMode: ThemeMode,
+    colorPalette: ColorPalettePreset,
+    onSelectThemeMode: (ThemeMode) -> Unit,
+    onSelectPalette: (ColorPalettePreset) -> Unit,
+    onDismiss: () -> Unit
+) {
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 24.dp, end = 24.dp, bottom = 36.dp),
+            verticalArrangement = Arrangement.spacedBy(18.dp)
+        ) {
+            Column {
+                Text("Appearance & Colors", style = MaterialTheme.typography.headlineSmall)
+                Text(
+                    "Personalize Light, Night, or System theme and accent colors.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            ThemeControlsCard(
+                themeMode = themeMode,
+                colorPalette = colorPalette,
+                onSelectThemeMode = onSelectThemeMode,
+                onSelectPalette = onSelectPalette
             )
         }
     }
@@ -385,8 +539,9 @@ fun SectionHeader(
                 style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.primary,
                 modifier = Modifier
+                    .minimumInteractiveComponentSize()
                     .clickable(onClick = onAction)
-                    .padding(horizontal = 6.dp, vertical = 4.dp)
+                    .padding(horizontal = 8.dp, vertical = 6.dp)
             )
         }
     }
@@ -401,9 +556,9 @@ fun EmptyStateCard(
     icon: ImageVector = Icons.Rounded.Inbox
 ) {
     Surface(
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(22.dp),
         color = MaterialTheme.colorScheme.surface,
-        tonalElevation = 1.dp,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(
@@ -462,6 +617,7 @@ object ReportCardExporter {
         val totalDays = attendance.size
         sb.appendLine("══════════════════════════════")
         sb.appendLine(profile.schoolName.uppercase(Locale.getDefault()))
+        sb.appendLine("${profile.schoolCategoryEnum.label} (${profile.schoolCategoryEnum.gradeRange})")
         sb.appendLine("KENYA CBC LEARNER REPORT CARD")
         sb.appendLine("${profile.county} County • ${profile.currentTerm} ${profile.academicYear}")
         sb.appendLine("══════════════════════════════")
@@ -553,7 +709,7 @@ object ReportCardExporter {
                     textSize = 11f
                 }
                 canvas.drawText(profile.schoolName.uppercase(Locale.getDefault()), 36f, 46f, titlePaint)
-                canvas.drawText("KENYA COMPETENCY-BASED CURRICULUM (CBC) LEARNER REPORT CARD", 36f, 68f, subPaint)
+                canvas.drawText("${profile.schoolCategoryEnum.label.uppercase(Locale.getDefault())} (${profile.schoolCategoryEnum.gradeRange})  •  KENYA CBC LEARNER REPORT CARD", 36f, 68f, subPaint)
                 canvas.drawText("${profile.county} County  •  ${profile.currentTerm} ${profile.academicYear}  •  Code: ${profile.schoolCode}", 36f, 88f, subPaint)
 
                 val bodyPaint = Paint().apply {

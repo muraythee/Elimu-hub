@@ -273,7 +273,11 @@ class SchoolRepository(
         displayName: String,
         schoolName: String,
         county: String,
+        schoolCategory: com.example.data.model.SchoolCategory,
+        contactPhone: String,
+        contactEmail: String,
         role: WorkspaceRole,
+        secondaryRoles: List<WorkspaceRole> = emptyList(),
         currentTerm: String,
         academicYear: String,
         preloadSampleData: Boolean
@@ -282,7 +286,11 @@ class SchoolRepository(
         return try {
             val uid = requireUserId()
             val cleanName = displayName.trim().ifBlank { "ElimuHub Educator" }.take(100)
-            val cleanSchool = schoolName.trim().ifBlank { "Rift Valley CBC Academy" }.take(120)
+            val cleanSchool = schoolName.trim().ifBlank {
+                if (schoolCategory == com.example.data.model.SchoolCategory.SENIOR_SECONDARY) {
+                    "Rift Valley Senior School"
+                } else "Rift Valley Comprehensive School"
+            }.take(120)
             val cleanCounty = county.trim().ifBlank { "Nakuru" }.take(60)
             path = "users/$uid"
 
@@ -292,7 +300,15 @@ class SchoolRepository(
                 "schoolName" to cleanSchool,
                 "schoolCode" to "RV-${(1000..9999).random()}",
                 "county" to cleanCounty,
+                "schoolCategory" to schoolCategory.name,
+                "contactPhone" to contactPhone.trim().take(40),
+                "contactEmail" to contactEmail.trim().take(120),
                 "workspaceRole" to role.name,
+                "secondaryRoles" to secondaryRoles
+                    .filter { it != role && it in role.compatibleSecondaryRoles }
+                    .distinct()
+                    .take(5)
+                    .map { it.name },
                 "currentTerm" to if (currentTerm in listOf("Term 1", "Term 2", "Term 3")) currentTerm else "Term 1",
                 "academicYear" to academicYear.take(10).ifBlank { "2026" },
                 "selectedStudentId" to if (preloadSampleData) "stu_amani" else "",
@@ -314,9 +330,45 @@ class SchoolRepository(
         }
     }
 
-    suspend fun switchWorkspaceRole(role: WorkspaceRole): Result<Unit> = updateProfileFields(
-        mapOf("workspaceRole" to role.name)
-    )
+    suspend fun switchSchoolCategory(category: com.example.data.model.SchoolCategory): Result<Unit> =
+        updateProfileFields(mapOf("schoolCategory" to category.name))
+
+    suspend fun updateContactDetails(phone: String, email: String): Result<Unit> =
+        updateProfileFields(
+            mapOf(
+                "contactPhone" to phone.trim().take(40),
+                "contactEmail" to email.trim().take(120)
+            )
+        )
+
+    suspend fun switchWorkspaceRole(
+        role: WorkspaceRole,
+        currentSecondary: List<WorkspaceRole> = emptyList()
+    ): Result<Unit> {
+        val allowedSecondary = currentSecondary
+            .filter { it != role && it in role.compatibleSecondaryRoles }
+            .distinct()
+            .take(5)
+            .map { it.name }
+        return updateProfileFields(
+            mapOf(
+                "workspaceRole" to role.name,
+                "secondaryRoles" to allowedSecondary
+            )
+        )
+    }
+
+    suspend fun updateSecondaryRoles(
+        primaryRole: WorkspaceRole,
+        secondaryRoles: List<WorkspaceRole>
+    ): Result<Unit> {
+        val sanitized = secondaryRoles
+            .filter { it != primaryRole && it in primaryRole.compatibleSecondaryRoles }
+            .distinct()
+            .take(5)
+            .map { it.name }
+        return updateProfileFields(mapOf("secondaryRoles" to sanitized))
+    }
 
     suspend fun updateSelectedStudent(studentId: String): Result<Unit> = updateProfileFields(
         mapOf("selectedStudentId" to studentId.take(128))

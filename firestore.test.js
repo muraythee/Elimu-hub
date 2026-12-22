@@ -67,11 +67,14 @@ test("UserProfile: owner create, partial update, immutable fields, and cross-use
   await assertSucceeds(
     alice.collection("users").doc(ALICE_UID).set({
       userId: ALICE_UID,
-      displayName: "Mwalimu Wanjiku",
-      schoolName: "Rift Valley CBC Academy",
+      displayName: "Principal Wanjiku",
+      schoolName: "Rift Valley Comprehensive School",
       schoolCode: "RV-2041",
       county: "Nakuru",
-      workspaceRole: "TEACHER",
+      schoolCategory: "COMPREHENSIVE",
+      contactPhone: "+254712345678",
+      contactEmail: "wanjiku@riftvalley.sc.ke",
+      workspaceRole: "PRINCIPAL",
       currentTerm: "Term 1",
       academicYear: "2026",
       seeded: false,
@@ -83,9 +86,47 @@ test("UserProfile: owner create, partial update, immutable fields, and cross-use
   await assertSucceeds(alice.collection("users").doc(ALICE_UID).get());
   await assertSucceeds(
     alice.collection("users").doc(ALICE_UID).update({
-      workspaceRole: "ADMIN",
+      workspaceRole: "DEPUTY_PRINCIPAL_JSS",
+      schoolCategory: "SENIOR_SECONDARY",
       seeded: true,
       updatedAt: pastTs(1000),
+    })
+  );
+  await assertSucceeds(
+    alice.collection("users").doc(ALICE_UID).update({
+      workspaceRole: "DEAN_OF_STUDENTS",
+      updatedAt: pastTs(900),
+    })
+  );
+  await assertSucceeds(
+    alice.collection("users").doc(ALICE_UID).update({
+      workspaceRole: "ICT_TEACHER",
+      updatedAt: pastTs(800),
+    })
+  );
+  await assertSucceeds(
+    alice.collection("users").doc(ALICE_UID).update({
+      workspaceRole: "PRINCIPAL",
+      secondaryRoles: ["CLASS_TEACHER", "TEACHER"],
+      updatedAt: pastTs(750),
+    })
+  );
+  await assertFails(
+    alice.collection("users").doc(ALICE_UID).update({
+      secondaryRoles: ["CLASS_TEACHER", "BOGUS_ROLE"],
+      updatedAt: pastTs(720),
+    })
+  );
+  await assertFails(
+    alice.collection("users").doc(ALICE_UID).update({
+      secondaryRoles: ["TEACHER", "CLASS_TEACHER", "ICT_TEACHER", "SENIOR_TEACHER", "HOD_SENIOR_MASTER", "DEAN_OF_STUDENTS"],
+      updatedAt: pastTs(710),
+    })
+  );
+  await assertFails(
+    alice.collection("users").doc(ALICE_UID).update({
+      schoolCategory: "INVALID_TYPE",
+      updatedAt: pastTs(700),
     })
   );
 

@@ -10,10 +10,39 @@
         "schoolName": { "type": "string", "description": "Name of the Kenyan CBC school." },
         "schoolCode": { "type": "string", "description": "KNEC/NEMIS institution code." },
         "county": { "type": "string", "description": "Kenyan county location." },
+        "schoolCategory": {
+          "type": "string",
+          "enum": ["COMPREHENSIVE", "SENIOR_SECONDARY"],
+          "description": "School registration type under the Basic Education Act, 2026: Comprehensive (Grades 1-9) or Senior School (Grades 10-12)."
+        },
+        "contactPhone": { "type": "string", "description": "Optional phone number for non-Gmail users and SMS coordination." },
+        "contactEmail": { "type": "string", "description": "Optional alternate/non-Gmail contact email address." },
         "workspaceRole": {
           "type": "string",
-          "enum": ["ADMIN", "TEACHER", "PARENT", "STUDENT"],
-          "description": "Active role portal lens inside the user's school workspace."
+          "enum": [
+            "PRINCIPAL",
+            "DEPUTY_PRINCIPAL_PRIMARY",
+            "DEPUTY_PRINCIPAL_JSS",
+            "DEPUTY_PRINCIPAL_SENIOR",
+            "BOM_MEMBER",
+            "PTA_MEMBER",
+            "CEB_OFFICER",
+            "DEAN_OF_STUDENTS",
+            "ICT_TEACHER",
+            "HOD_SENIOR_MASTER",
+            "SENIOR_TEACHER",
+            "CLASS_TEACHER",
+            "ADMIN",
+            "TEACHER",
+            "PARENT",
+            "STUDENT"
+          ],
+          "description": "Active role portal lens aligned with the Kenya Basic Education Act, 2026."
+        },
+        "secondaryRoles": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Optional compatible additional roles held alongside the primary role (e.g. Principal also serving as Class Teacher and Subject Teacher)."
         },
         "currentTerm": {
           "type": "string",

@@ -2,6 +2,7 @@ package com.example.data.cbc
 
 import com.example.data.model.CbcAssessment
 import com.example.data.model.CbcLevel
+import com.example.data.model.SchoolCategory
 
 data class LearningAreaInfo(
     val name: String,
@@ -16,6 +17,18 @@ data class TimetableSlot(
     val room: String
 )
 
+data class BomSeat(
+    val seatNumber: Int,
+    val title: String,
+    val countLabel: String,
+    val description: String
+)
+
+data class SeniorPathwayInfo(
+    val name: String,
+    val tracks: List<String>
+)
+
 object CbcCurriculum {
     val terms = listOf("Term 1", "Term 2", "Term 3")
 
@@ -24,6 +37,43 @@ object CbcCurriculum {
         "Grade 4", "Grade 5", "Grade 6",
         "Grade 7", "Grade 8", "Grade 9",
         "Grade 10", "Grade 11", "Grade 12"
+    )
+
+    fun gradeLevelsFor(category: SchoolCategory): List<String> = when (category) {
+        SchoolCategory.COMPREHENSIVE -> listOf(
+            "Grade 1", "Grade 2", "Grade 3",
+            "Grade 4", "Grade 5", "Grade 6",
+            "Grade 7", "Grade 8", "Grade 9"
+        )
+        SchoolCategory.SENIOR_SECONDARY -> listOf("Grade 10", "Grade 11", "Grade 12")
+    }
+
+    val seniorPathways = listOf(
+        SeniorPathwayInfo(
+            name = "STEM",
+            tracks = listOf("Pure Sciences", "Applied Sciences", "Technical Studies", "Career Technologies")
+        ),
+        SeniorPathwayInfo(
+            name = "Social Sciences",
+            tracks = listOf("Languages & Literature", "Humanities", "Business Studies")
+        ),
+        SeniorPathwayInfo(
+            name = "Arts & Sports Science",
+            tracks = listOf("Visual Arts", "Performing Arts", "Sports Science")
+        )
+    )
+
+    // Lean 9-member Board of Management under the Basic Education Act, 2026 (reduced from 17)
+    val bomSeats2026 = listOf(
+        BomSeat(1, "Parents Association Chair", "1 Seat", "Chairperson of the school Parents Teachers Association (PTA)."),
+        BomSeat(2, "Elected Parent Representative", "1 Seat", "Second representative elected directly by school parents."),
+        BomSeat(3, "Sponsor Representative", "1 Seat", "Faith-based or institutional sponsor (reduced from 3 seats)."),
+        BomSeat(4, "Special Needs Education Rep", "1 Seat", "Represents learners with disabilities and inclusion needs."),
+        BomSeat(5, "Professional Representative", "1 Seat", "Qualified in finance, law, engineering, accounting, or education."),
+        BomSeat(6, "Alumni Representative", "1 Seat", "Nominated by the Alumni Association (new 2026 Act seat)."),
+        BomSeat(7, "NGAO Nominee", "1 Seat", "National Government Administration Officer local oversight."),
+        BomSeat(8, "CDE / Ministry Representative", "1 Seat", "County or Sub-County Director of Education designate."),
+        BomSeat(9, "Principal (Secretary to BOM)", "Ex-Officio", "Head of Institution serving as accounting officer & secretary.")
     )
 
     val kenyanCounties = listOf(
@@ -35,10 +85,10 @@ object CbcCurriculum {
     val streams = listOf("East", "West", "North", "Mara", "Savannah", "Acacia")
 
     fun pathwayForGrade(grade: String): String = when (grade) {
-        "Grade 1", "Grade 2", "Grade 3" -> "Lower Primary"
-        "Grade 4", "Grade 5", "Grade 6" -> "Upper Primary"
-        "Grade 7", "Grade 8", "Grade 9" -> "Junior School"
-        else -> "Senior School (STEM / Arts)"
+        "Grade 1", "Grade 2", "Grade 3" -> "Lower Primary (Comprehensive)"
+        "Grade 4", "Grade 5", "Grade 6" -> "Upper Primary (Comprehensive)"
+        "Grade 7", "Grade 8", "Grade 9" -> "Junior School (Comprehensive)"
+        else -> "Senior School • STEM Pathway"
     }
 
     val coreCompetencies = listOf(
@@ -147,6 +197,33 @@ object CbcCurriculum {
                 "Creation & Stewardship",
                 "Sacred Texts & Values",
                 "Living Together in Harmony"
+            )
+        ),
+        LearningAreaInfo(
+            name = "Computer Studies (ICT)",
+            shortName = "ICT",
+            strands = listOf(
+                "Digital Literacy & Citizenship",
+                "Programming & Logic",
+                "Data & Cloud Systems"
+            )
+        ),
+        LearningAreaInfo(
+            name = "Core Sciences (Senior)",
+            shortName = "Core Sci",
+            strands = listOf(
+                "Pure Sciences Investigation",
+                "Applied Lab Technology",
+                "Renewable Energy Systems"
+            )
+        ),
+        LearningAreaInfo(
+            name = "Business & Economics",
+            shortName = "Business",
+            strands = listOf(
+                "Financial Literacy",
+                "Entrepreneurship & Trade",
+                "Devolved Economic Policy"
             )
         )
     )
