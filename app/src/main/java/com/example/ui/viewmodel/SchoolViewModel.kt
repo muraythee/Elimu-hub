@@ -361,7 +361,10 @@ class SchoolViewModel(
         role: WorkspaceRole,
         secondaryRoles: List<WorkspaceRole> = emptyList(),
         term: String,
-        preloadSample: Boolean
+        academicYear: String = "2026",
+        joinSchoolCode: String = "",
+        preloadSample: Boolean,
+        onComplete: () -> Unit = {}
     ) {
         viewModelScope.launch {
             _isBusy.value = true
@@ -375,15 +378,49 @@ class SchoolViewModel(
                 role = role,
                 secondaryRoles = secondaryRoles,
                 currentTerm = term,
-                academicYear = "2026",
+                academicYear = academicYear.trim().ifBlank { "2026" },
                 preloadSampleData = preloadSample
             )
-            _isBusy.value = false
             res.onSuccess {
-                emitMessage("Welcome to $schoolName!")
+                val cleanJoinCode = joinSchoolCode.trim().uppercase()
+                if (cleanJoinCode.isNotBlank()) {
+                    val profileForJoin = UserProfile(
+                        id = currentUserId,
+                        userId = currentUserId,
+                        displayName = displayName,
+                        schoolName = schoolName,
+                        county = county,
+                        schoolCategory = schoolCategory.name,
+                        contactPhone = contactPhone,
+                        contactEmail = contactEmail,
+                        workspaceRole = role.name,
+                        secondaryRoles = secondaryRoles.map { it.name },
+                        currentTerm = term,
+                        academicYear = academicYear.trim().ifBlank { "2026" }
+                    )
+                    val joinRes = repository.multiSchool.requestToJoinSchool(
+                        profile = profileForJoin,
+                        rawSchoolCode = cleanJoinCode,
+                        requestedRole = role,
+                        note = "Joined during registration"
+                    )
+                    joinRes.onSuccess { status ->
+                        if (status.startsWith("JOINED:")) {
+                            emitMessage("Welcome to $schoolName — connected to $cleanJoinCode")
+                        } else {
+                            emitMessage("Welcome! Join request sent to school $cleanJoinCode")
+                        }
+                    }.onFailure {
+                        emitMessage("Welcome to $schoolName! You can retry joining $cleanJoinCode from Switch School.")
+                    }
+                } else {
+                    emitMessage("Welcome to $schoolName!")
+                }
+                onComplete()
             }.onFailure { err ->
                 emitMessage(friendlyFirestoreMessage(err, "Could not complete school setup"))
             }
+            _isBusy.value = false
         }
     }
 

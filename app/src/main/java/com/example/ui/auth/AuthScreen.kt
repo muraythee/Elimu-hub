@@ -43,6 +43,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -222,6 +223,7 @@ fun AuthScreen(
     onSaveSchoolName: (String) -> Unit = {},
     onSaveContactHint: (String) -> Unit = {},
     onOpenAppearance: (() -> Unit)? = null,
+    onStartSignUp: (() -> Unit)? = null,
     onAuthSuccess: () -> Unit
 ) {
     val context = LocalContext.current
@@ -421,6 +423,30 @@ fun AuthScreen(
                         text = "Sign in with Google",
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold
+                    )
+                }
+            }
+
+            if (onStartSignUp != null) {
+                Spacer(Modifier.height(10.dp))
+                OutlinedButton(
+                    onClick = {
+                        val normalizedSchool = SchoolIdentity.normalizeSchoolNameDisplay(schoolNameDraft)
+                        onSaveSchoolName(normalizedSchool)
+                        onSaveContactHint(contactHintDraft.trim())
+                        onStartSignUp()
+                    },
+                    enabled = !isLoading,
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .testTag("login_sign_up_button")
+                ) {
+                    Text(
+                        text = "New here? Sign up",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Medium
                     )
                 }
             }

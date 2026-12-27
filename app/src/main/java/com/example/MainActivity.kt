@@ -61,6 +61,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.credentials.CredentialManager
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -70,6 +71,7 @@ import com.example.data.ai.configureAppCheck
 import com.example.data.firebase.NetworkMonitor
 import com.example.data.firebase.RuralPreferences
 import com.example.data.firebase.SchoolRepository
+import com.example.data.firebase.SignupDraft
 import com.example.data.cbc.CbcCurriculum
 import com.example.data.model.Announcement
 import com.example.data.model.Assignment
@@ -77,6 +79,7 @@ import com.example.data.model.AttendanceRecord
 import com.example.data.model.CbcAssessment
 import com.example.data.model.DirectoryEntryType
 import com.example.data.model.LearningResource
+import com.example.data.model.SchoolCategory
 import com.example.data.model.SchoolDirectoryEntry
 import com.example.data.model.SchoolMember
 import com.example.data.model.StaffActivity
@@ -84,8 +87,10 @@ import com.example.data.model.StaffMessage
 import com.example.data.model.Student
 import com.example.data.model.UiState
 import com.example.data.model.UserProfile
+import com.example.data.model.WorkspaceRole
 import com.example.ui.auth.AuthScreen
 import com.example.ui.auth.OnboardingScreen
+import com.example.ui.auth.onGoogleSignInClicked
 import com.example.ui.auth.performSignOut
 import com.example.ui.components.AddDirectoryEntryDialog
 import com.example.ui.components.AppearanceBottomSheet
@@ -200,11 +205,23 @@ private fun AppRoot(
     onToggleRainbowAutoShift: (Boolean) -> Unit,
     onRainbowHueChange: (Float) -> Unit
 ) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val credentialManager = remember(context) { CredentialManager.create(context) }
+
     var currentUser by remember { mutableStateOf(Firebase.auth.currentUser) }
     var showLoginAppearance by remember { mutableStateOf(false) }
+    var showPreAuthSignup by remember { mutableStateOf(false) }
+    var preAuthBusy by remember { mutableStateOf(false) }
+    var preAuthError by remember { mutableStateOf<String?>(null) }
+
     DisposableEffect(Unit) {
         val listener = FirebaseAuth.AuthStateListener { auth ->
             currentUser = auth.currentUser
+            if (auth.currentUser != null) {
+                showPreAuthSignup = false
+                preAuthBusy = false
+            }
         }
         Firebase.auth.addAuthStateListener(listener)
         onDispose { Firebase.auth.removeAuthStateListener(listener) }
@@ -212,14 +229,78 @@ private fun AppRoot(
 
     val user = currentUser
     if (user == null) {
-        AuthScreen(
-            initialSchoolName = ruralPrefs.lastSchoolName,
-            initialContactHint = ruralPrefs.lastContactHint,
-            onSaveSchoolName = { ruralPrefs.lastSchoolName = it },
-            onSaveContactHint = { ruralPrefs.lastContactHint = it },
-            onOpenAppearance = { showLoginAppearance = true },
-            onAuthSuccess = { currentUser = Firebase.auth.currentUser }
-        )
+        if (showPreAuthSignup) {
+            OnboardingScreen(
+                initialDisplayName = "",
+                initialSchoolName = ruralPrefs.lastSchoolName,
+                initialContactHint = ruralPrefs.lastContactHint,
+                initialDraft = remember(showPreAuthSignup) { ruralPrefs.loadSignupDraft() },
+                isPreAuthMode = true,
+                errorMessage = preAuthError,
+                isBusy = preAuthBusy,
+                onCancelToLogin = {
+                    preAuthError = null
+                    showPreAuthSignup = false
+                },
+                onDraftChanged = { draft ->
+                    ruralPrefs.saveSignupDraft(draft)
+                    if (draft.schoolName.isNotBlank()) {
+                        ruralPrefs.lastSchoolName = draft.schoolName
+                    }
+                },
+                onComplete = { name, school, county, category, phone, email, role, secondaryRoles, term, year, joinCode, preload ->
+                    ruralPrefs.lastSchoolName = school
+                    ruralPrefs.saveSignupDraft(
+                        com.example.data.firebase.SignupDraft(
+                            displayName = name,
+                            schoolName = school,
+                            county = county,
+                            schoolCategory = category.name,
+                            contactPhone = phone,
+                            contactEmail = email,
+                            workspaceRole = role.name,
+                            secondaryRoles = secondaryRoles.map { it.name },
+                            currentTerm = term,
+                            academicYear = year,
+                            joinSchoolCode = joinCode,
+                            preloadSample = preload,
+                            autoSubmit = true
+                        )
+                    )
+                    preAuthError = null
+                    preAuthBusy = true
+                    onGoogleSignInClicked(
+                        context = context,
+                        credentialManager = credentialManager,
+                        onAuthSuccess = {
+                            preAuthBusy = false
+                            currentUser = Firebase.auth.currentUser
+                        },
+                        onAuthError = { msg ->
+                            preAuthBusy = false
+                            preAuthError = msg
+                        },
+                        scope = scope,
+                        onAuthCancelled = {
+                            preAuthBusy = false
+                        }
+                    )
+                }
+            )
+        } else {
+            AuthScreen(
+                initialSchoolName = ruralPrefs.lastSchoolName,
+                initialContactHint = ruralPrefs.lastContactHint,
+                onSaveSchoolName = { ruralPrefs.lastSchoolName = it },
+                onSaveContactHint = { ruralPrefs.lastContactHint = it },
+                onOpenAppearance = { showLoginAppearance = true },
+                onStartSignUp = {
+                    preAuthError = null
+                    showPreAuthSignup = true
+                },
+                onAuthSuccess = { currentUser = Firebase.auth.currentUser }
+            )
+        }
         if (showLoginAppearance) {
             AppearanceBottomSheet(
                 themeMode = themeMode,
@@ -236,8 +317,10 @@ private fun AppRoot(
     } else {
         key(user.uid) {
             AuthenticatedSchoolShell(
+                ruralPrefs = ruralPrefs,
                 currentUserId = user.uid,
                 defaultUserName = user.displayName ?: user.email?.substringBefore("@") ?: "Educator",
+                defaultUserEmail = user.email ?: "",
                 initialSchoolName = ruralPrefs.lastSchoolName,
                 initialContactHint = ruralPrefs.lastContactHint,
                 themeMode = themeMode,
@@ -255,8 +338,10 @@ private fun AppRoot(
 
 @Composable
 private fun AuthenticatedSchoolShell(
+    ruralPrefs: RuralPreferences,
     currentUserId: String,
     defaultUserName: String,
+    defaultUserEmail: String,
     initialSchoolName: String,
     initialContactHint: String,
     themeMode: ThemeMode,
@@ -360,13 +445,67 @@ private fun AuthenticatedSchoolShell(
         is UiState.Success -> {
             val profile: UserProfile? = pState.data
             if (profile == null) {
+                val pendingDraft = remember { ruralPrefs.loadSignupDraft() }
+                var autoSubmitting by remember { mutableStateOf(false) }
+
+                LaunchedEffect(pendingDraft?.autoSubmit) {
+                    if (pendingDraft != null && pendingDraft.autoSubmit && !autoSubmitting) {
+                        autoSubmitting = true
+                        val resolvedName = pendingDraft.displayName.ifBlank { defaultUserName }
+                        val resolvedEmail = pendingDraft.contactEmail.ifBlank { defaultUserEmail }
+                        val resolvedSchool = pendingDraft.schoolName.ifBlank { initialSchoolName.ifBlank { "ElimuHub School" } }
+                        val resolvedRole = WorkspaceRole.fromRaw(pendingDraft.workspaceRole)
+                        val resolvedSecondary = pendingDraft.secondaryRoles
+                            .mapNotNull { raw -> WorkspaceRole.entries.firstOrNull { it.name == raw } }
+                            .filter { it != resolvedRole && it in resolvedRole.compatibleSecondaryRoles }
+                        vm.completeOnboarding(
+                            displayName = resolvedName,
+                            schoolName = resolvedSchool,
+                            county = pendingDraft.county.ifBlank { "Nakuru" },
+                            schoolCategory = SchoolCategory.fromRaw(pendingDraft.schoolCategory),
+                            contactPhone = pendingDraft.contactPhone,
+                            contactEmail = resolvedEmail,
+                            role = resolvedRole,
+                            secondaryRoles = resolvedSecondary,
+                            term = pendingDraft.currentTerm.ifBlank { "Term 1" },
+                            academicYear = pendingDraft.academicYear.ifBlank { "2026" },
+                            joinSchoolCode = pendingDraft.joinSchoolCode,
+                            preloadSample = pendingDraft.preloadSample,
+                            onComplete = {
+                                ruralPrefs.clearSignupDraft()
+                            }
+                        )
+                    }
+                }
+
                 OnboardingScreen(
                     initialDisplayName = defaultUserName,
                     initialSchoolName = initialSchoolName,
                     initialContactHint = initialContactHint,
-                    isBusy = isBusy,
-                    onComplete = { name, school, county, category, phone, email, role, secondaryRoles, term, preload ->
-                        vm.completeOnboarding(name, school, county, category, phone, email, role, secondaryRoles, term, preload)
+                    initialEmail = defaultUserEmail,
+                    initialDraft = pendingDraft,
+                    isPreAuthMode = false,
+                    isBusy = isBusy || autoSubmitting,
+                    onDraftChanged = { ruralPrefs.saveSignupDraft(it) },
+                    onComplete = { name, school, county, category, phone, email, role, secondaryRoles, term, year, joinCode, preload ->
+                        ruralPrefs.lastSchoolName = school
+                        vm.completeOnboarding(
+                            displayName = name,
+                            schoolName = school,
+                            county = county,
+                            schoolCategory = category,
+                            contactPhone = phone,
+                            contactEmail = email,
+                            role = role,
+                            secondaryRoles = secondaryRoles,
+                            term = term,
+                            academicYear = year,
+                            joinSchoolCode = joinCode,
+                            preloadSample = preload,
+                            onComplete = {
+                                ruralPrefs.clearSignupDraft()
+                            }
+                        )
                     }
                 )
             } else {
