@@ -70,21 +70,30 @@ import com.example.data.ai.configureAppCheck
 import com.example.data.firebase.NetworkMonitor
 import com.example.data.firebase.RuralPreferences
 import com.example.data.firebase.SchoolRepository
+import com.example.data.cbc.CbcCurriculum
 import com.example.data.model.Announcement
 import com.example.data.model.Assignment
 import com.example.data.model.AttendanceRecord
 import com.example.data.model.CbcAssessment
+import com.example.data.model.DirectoryEntryType
 import com.example.data.model.LearningResource
+import com.example.data.model.SchoolDirectoryEntry
+import com.example.data.model.SchoolMember
+import com.example.data.model.StaffActivity
+import com.example.data.model.StaffMessage
 import com.example.data.model.Student
 import com.example.data.model.UiState
 import com.example.data.model.UserProfile
 import com.example.ui.auth.AuthScreen
 import com.example.ui.auth.OnboardingScreen
 import com.example.ui.auth.performSignOut
+import com.example.ui.components.AddDirectoryEntryDialog
 import com.example.ui.components.AppearanceBottomSheet
 import com.example.ui.components.EmptyStateCard
 import com.example.ui.components.OfflineStatusChip
+import com.example.ui.components.QuickAddStudentDialog
 import com.example.ui.components.RoleBadge
+import com.example.ui.components.SchoolSwitcherDialog
 import com.example.ui.screens.AiAssistantScreen
 import com.example.ui.screens.AssignmentsScreen
 import com.example.ui.screens.AttendanceScreen
@@ -92,6 +101,8 @@ import com.example.ui.screens.CbcAssessmentScreen
 import com.example.ui.screens.CbcReportCardScreen
 import com.example.ui.screens.HomeDashboardScreen
 import com.example.ui.screens.LibraryScreen
+import com.example.ui.screens.ParentSmsDispatchScreen
+import com.example.ui.screens.StaffroomHubScreen
 import com.example.ui.screens.SyncAndProfileScreen
 import com.example.ui.theme.ColorPalettePreset
 import com.example.ui.theme.ElimuHubTheme
@@ -121,6 +132,8 @@ sealed interface OverlayRoute {
     data class ReportCard(val studentId: String?) : OverlayRoute
     data object SyncAndProfile : OverlayRoute
     data object AiAssistant : OverlayRoute
+    data object StaffroomHub : OverlayRoute
+    data class ParentSms(val studentId: String? = null) : OverlayRoute
 }
 
 class MainActivity : ComponentActivity() {
@@ -228,6 +241,15 @@ private fun AuthenticatedSchoolShell(
     val assignmentsState by vm.assignmentsState.collectAsStateWithLifecycle()
     val resourcesState by vm.resourcesState.collectAsStateWithLifecycle()
     val announcementsState by vm.announcementsState.collectAsStateWithLifecycle()
+    val directoryState by vm.directoryState.collectAsStateWithLifecycle()
+    val schoolWorkspace by vm.schoolWorkspaceState.collectAsStateWithLifecycle()
+    val isApprovedInSchool by vm.isApprovedInActiveSchool.collectAsStateWithLifecycle()
+    val schoolMembersState by vm.schoolMembersState.collectAsStateWithLifecycle()
+    val schoolActivitiesState by vm.schoolActivitiesState.collectAsStateWithLifecycle()
+    val staffMessagesState by vm.staffMessagesState.collectAsStateWithLifecycle()
+    val joinRequests by vm.joinRequestsState.collectAsStateWithLifecycle()
+    val schoolLookupResult by vm.schoolLookupResult.collectAsStateWithLifecycle()
+    val sentSmsIds by vm.sentSmsStudentIds.collectAsStateWithLifecycle()
     val syncMetadata by vm.syncMetadata.collectAsStateWithLifecycle()
     val dataSaver by vm.dataSaverEnabled.collectAsStateWithLifecycle()
     val lastSynced by vm.lastSyncedEpochMs.collectAsStateWithLifecycle()
@@ -245,6 +267,9 @@ private fun AuthenticatedSchoolShell(
     var currentTab by remember { mutableStateOf(MainTab.HOME) }
     var overlay by remember { mutableStateOf<OverlayRoute>(OverlayRoute.None) }
     var showAppearanceSheet by remember { mutableStateOf(false) }
+    var schoolSwitcherTab by remember { mutableStateOf<Int?>(null) }
+    var showQuickAddStudent by remember { mutableStateOf(false) }
+    var addDirectoryType by remember { mutableStateOf<DirectoryEntryType?>(null) }
 
     when (val pState = profileState) {
         is UiState.Loading -> {
@@ -294,6 +319,11 @@ private fun AuthenticatedSchoolShell(
                 val assignments: List<Assignment> = (assignmentsState as? UiState.Success)?.data ?: emptyList()
                 val resources: List<LearningResource> = (resourcesState as? UiState.Success)?.data ?: emptyList()
                 val announcements: List<Announcement> = (announcementsState as? UiState.Success)?.data ?: emptyList()
+                val directory: List<SchoolDirectoryEntry> = (directoryState as? UiState.Success)?.data ?: emptyList()
+                val schoolMembers: List<SchoolMember> = (schoolMembersState as? UiState.Success)?.data ?: emptyList()
+                val schoolActivities: List<StaffActivity> = (schoolActivitiesState as? UiState.Success)?.data ?: emptyList()
+                val staffMessages: List<StaffMessage> = (staffMessagesState as? UiState.Success)?.data ?: emptyList()
+                val isSchoolAdmin = schoolWorkspace?.isAdmin(currentUserId) == true
 
                 BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
                     val useRail = maxWidth >= 600.dp
@@ -410,13 +440,57 @@ private fun AuthenticatedSchoolShell(
                                             initialStudentId = route.studentId,
                                             assessments = assessments,
                                             attendance = attendance,
-                                            onBack = { overlay = OverlayRoute.None }
+                                            onBack = { overlay = OverlayRoute.None },
+                                            onOpenSmsDispatch = { stuId -> overlay = OverlayRoute.ParentSms(stuId) },
+                                            onMarkSmsSent = { stu -> vm.markSmsSent(stu) }
+                                        )
+                                    }
+                                    OverlayRoute.StaffroomHub -> {
+                                        StaffroomHubScreen(
+                                            profile = profile,
+                                            currentUserId = currentUserId,
+                                            schoolWorkspace = schoolWorkspace,
+                                            members = schoolMembers,
+                                            activities = schoolActivities,
+                                            messages = staffMessages,
+                                            joinRequests = joinRequests,
+                                            directory = directory,
+                                            onBack = { overlay = OverlayRoute.None },
+                                            onOpenSchoolSwitcher = { tab -> schoolSwitcherTab = tab },
+                                            onOpenAddDirectory = { type -> addDirectoryType = type },
+                                            onApproveRequest = { req, makeAdmin -> vm.approveJoinRequest(req, makeAdmin) },
+                                            onDeclineRequest = { req -> vm.declineJoinRequest(req) },
+                                            onRemoveMember = { uid, name -> vm.removeSchoolMember(uid, name) },
+                                            onUpdateJoinPolicy = { require -> vm.updateJoinPolicy(require) },
+                                            onPostMessage = { topic, body, pinned -> vm.postStaffMessage(topic, body, pinned) },
+                                            onTogglePinMessage = { msg -> vm.toggleStaffMessagePin(msg) },
+                                            onDeleteMessage = { msgId -> vm.deleteStaffMessage(msgId) },
+                                            onShowFeedback = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } }
+                                        )
+                                    }
+                                    is OverlayRoute.ParentSms -> {
+                                        ParentSmsDispatchScreen(
+                                            profile = profile,
+                                            students = students,
+                                            assessments = assessments,
+                                            attendance = attendance,
+                                            sentStudentIds = sentSmsIds,
+                                            initialStudentId = route.studentId,
+                                            onBack = { overlay = OverlayRoute.None },
+                                            onMarkSent = { stu -> vm.markSmsSent(stu) },
+                                            onToggleSent = { stu -> vm.toggleSmsSent(stu) },
+                                            onSaveParentPhone = { id, name, phone -> vm.updateStudentPhone(id, name, phone) }
                                         )
                                     }
                                     OverlayRoute.SyncAndProfile -> {
                                         SyncAndProfileScreen(
                                             profile = profile,
                                             students = students,
+                                            directory = directory,
+                                            schoolWorkspace = schoolWorkspace,
+                                            isApprovedInSchool = isApprovedInSchool,
+                                            isSchoolAdmin = isSchoolAdmin,
+                                            pendingJoinCount = joinRequests.size,
                                             syncMetadata = syncMetadata,
                                             dataSaverEnabled = dataSaver,
                                             lastSyncedEpochMs = lastSynced,
@@ -433,10 +507,16 @@ private fun AuthenticatedSchoolShell(
                                             onUpdateSchoolCategory = { vm.updateSchoolCategory(it) },
                                             onUpdateContact = { phone, email -> vm.updateContactDetails(phone, email) },
                                             onChangeTerm = { vm.updateTerm(it) },
+                                            onOpenSchoolSwitcher = { tab -> schoolSwitcherTab = tab },
+                                            onOpenStaffroomHub = { overlay = OverlayRoute.StaffroomHub },
+                                            onUpdateJoinPolicy = { require -> vm.updateJoinPolicy(require) },
+                                            onImportLegacyRecords = { vm.importLegacyRecords() },
                                             onAddStudent = { name, upi, grade, stream, pathway, pName, pPhone, fee, gender, ok ->
                                                 vm.addStudent(name, upi, grade, stream, pathway, pName, pPhone, fee, gender, ok)
                                             },
                                             onDeleteStudent = { id, name -> vm.deleteStudent(id, name) },
+                                            onOpenAddDirectory = { type -> addDirectoryType = type },
+                                            onDeleteDirectoryEntry = { id, name -> vm.deleteDirectoryEntry(id, name) },
                                             onLoadSampleData = { vm.loadSampleData() },
                                             onSignOut = { performSignOut(context, scope) }
                                         )
@@ -463,6 +543,9 @@ private fun AuthenticatedSchoolShell(
                                                     resources = resources,
                                                     announcements = announcements,
                                                     dataSaverEnabled = dataSaver,
+                                                    schoolWorkspace = schoolWorkspace,
+                                                    isApprovedInSchool = isApprovedInSchool,
+                                                    pendingJoinCount = joinRequests.size,
                                                     onSelectStudent = { vm.selectStudent(it) },
                                                     onOpenAssessments = { currentTab = MainTab.ASSESS },
                                                     onOpenReportCard = { overlay = OverlayRoute.ReportCard(it) },
@@ -471,6 +554,14 @@ private fun AuthenticatedSchoolShell(
                                                     onOpenLibrary = { currentTab = MainTab.LIBRARY },
                                                     onOpenSyncCenter = { overlay = OverlayRoute.SyncAndProfile },
                                                     onOpenAssistant = { overlay = OverlayRoute.AiAssistant },
+                                                    onOpenStaffroomHub = { overlay = OverlayRoute.StaffroomHub },
+                                                    onOpenParentSms = { overlay = OverlayRoute.ParentSms(null) },
+                                                    onOpenSchoolSwitcher = { tabIdx -> schoolSwitcherTab = tabIdx },
+                                                    onCancelPendingJoin = { vm.cancelJoinRequest() },
+                                                    onImportLegacyRecords = { vm.importLegacyRecords() },
+                                                    onQuickAddStudent = { showQuickAddStudent = true },
+                                                    onQuickAddTeacher = { addDirectoryType = DirectoryEntryType.TEACHER },
+                                                    onQuickAddParent = { addDirectoryType = DirectoryEntryType.PARENT },
                                                     onLoadSampleData = { vm.loadSampleData() },
                                                     onAddAnnouncement = { t, b, c, a, p, ok ->
                                                         vm.addAnnouncement(t, b, c, a, p, ok)
@@ -494,6 +585,9 @@ private fun AuthenticatedSchoolShell(
                                                     attendance = attendance,
                                                     onMarkAttendance = { stu, d, st -> vm.markAttendance(stu, d, st) },
                                                     onExportFeedback = { msg ->
+                                                        if (msg.contains("CSV", ignoreCase = true) || msg.contains("Export", ignoreCase = true)) {
+                                                            vm.recordRegisterExported(msg)
+                                                        }
                                                         scope.launch { snackbarHostState.showSnackbar(msg) }
                                                     }
                                                 )
@@ -529,6 +623,56 @@ private fun AuthenticatedSchoolShell(
                             onSelectThemeMode = onSelectThemeMode,
                             onSelectPalette = onSelectPalette,
                             onDismiss = { showAppearanceSheet = false }
+                        )
+                    }
+                    schoolSwitcherTab?.let { initialTab ->
+                        SchoolSwitcherDialog(
+                            profile = profile,
+                            activeSchool = schoolWorkspace,
+                            lookupResult = schoolLookupResult,
+                            isBusy = isBusy,
+                            initialTab = initialTab,
+                            onLookup = { code -> vm.lookupSchool(code) },
+                            onClearLookup = { vm.clearSchoolLookup() },
+                            onSwitchSchool = { code ->
+                                vm.switchSchool(code) { schoolSwitcherTab = null }
+                            },
+                            onRequestJoin = { code, role, note ->
+                                vm.requestJoinSchool(code, role, note) { schoolSwitcherTab = null }
+                            },
+                            onCancelPending = { vm.cancelJoinRequest() },
+                            onCreateSchool = { code, name, county, cat, reqApproval ->
+                                vm.createSchool(code, name, county, cat, reqApproval) { schoolSwitcherTab = null }
+                            },
+                            onDismiss = {
+                                schoolSwitcherTab = null
+                                vm.clearSchoolLookup()
+                            }
+                        )
+                    }
+                    if (showQuickAddStudent) {
+                        QuickAddStudentDialog(
+                            schoolCategory = profile.schoolCategoryEnum,
+                            onDismiss = { showQuickAddStudent = false },
+                            onAdd = { name, upi, grade, stream, parentName, parentPhone, fee, gender ->
+                                vm.addStudent(
+                                    name, upi, grade, stream,
+                                    CbcCurriculum.pathwayForGrade(grade),
+                                    parentName, parentPhone, fee, gender
+                                ) { showQuickAddStudent = false }
+                            }
+                        )
+                    }
+                    addDirectoryType?.let { initialType ->
+                        AddDirectoryEntryDialog(
+                            initialType = initialType,
+                            existingStudents = students,
+                            onDismiss = { addDirectoryType = null },
+                            onAdd = { type, name, roleOrRel, assign, phone, email, code ->
+                                vm.addDirectoryEntry(type, name, roleOrRel, assign, phone, email, code) {
+                                    addDirectoryType = null
+                                }
+                            }
                         )
                     }
                 }

@@ -34,14 +34,21 @@ import androidx.compose.material.icons.rounded.Computer
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.FactCheck
+import androidx.compose.material.icons.rounded.Forum
 import androidx.compose.material.icons.rounded.Gavel
+import androidx.compose.material.icons.rounded.GroupAdd
 import androidx.compose.material.icons.rounded.Groups
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.MenuBook
 import androidx.compose.material.icons.rounded.Payments
+import androidx.compose.material.icons.rounded.PersonAdd
 import androidx.compose.material.icons.rounded.Psychology
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.Sms
+import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.TrendingUp
+import androidx.compose.material.icons.rounded.UploadFile
 import androidx.compose.material.icons.rounded.Workspaces
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -85,6 +92,7 @@ import com.example.data.model.AudienceType
 import com.example.data.model.CbcAssessment
 import com.example.data.model.LearningResource
 import com.example.data.model.SchoolCategory
+import com.example.data.model.SchoolWorkspace
 import com.example.data.model.Student
 import com.example.data.model.UserProfile
 import com.example.data.model.WorkspaceRole
@@ -106,6 +114,9 @@ fun HomeDashboardScreen(
     resources: List<LearningResource>,
     announcements: List<Announcement>,
     dataSaverEnabled: Boolean,
+    schoolWorkspace: SchoolWorkspace? = null,
+    isApprovedInSchool: Boolean = false,
+    pendingJoinCount: Int = 0,
     onSelectStudent: (String) -> Unit,
     onOpenAssessments: () -> Unit,
     onOpenReportCard: (String?) -> Unit,
@@ -114,6 +125,14 @@ fun HomeDashboardScreen(
     onOpenLibrary: () -> Unit,
     onOpenSyncCenter: () -> Unit,
     onOpenAssistant: () -> Unit,
+    onOpenStaffroomHub: () -> Unit = {},
+    onOpenParentSms: () -> Unit = {},
+    onOpenSchoolSwitcher: (Int) -> Unit = {},
+    onCancelPendingJoin: () -> Unit = {},
+    onImportLegacyRecords: () -> Unit = {},
+    onQuickAddStudent: () -> Unit = {},
+    onQuickAddTeacher: () -> Unit = {},
+    onQuickAddParent: () -> Unit = {},
     onLoadSampleData: () -> Unit,
     onAddAnnouncement: (String, String, AnnouncementCategory, AudienceType, Boolean, () -> Unit) -> Unit,
     onDeleteAnnouncement: (String) -> Unit
@@ -180,15 +199,31 @@ fun HomeDashboardScreen(
                         Spacer(Modifier.width(8.dp))
                         Surface(
                             shape = RoundedCornerShape(50),
-                            color = Color.White.copy(alpha = 0.18f)
+                            color = Color.White.copy(alpha = 0.2f),
+                            modifier = Modifier
+                                .clickable { onOpenSchoolSwitcher(0) }
+                                .testTag("hero_school_switcher_pill")
                         ) {
-                            Text(
-                                text = profile.schoolCategoryEnum.gradeRange,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = Color.White,
-                                maxLines = 1,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                            )
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    Icons.Rounded.SwapHoriz,
+                                    contentDescription = "Switch school",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(13.dp)
+                                )
+                                Spacer(Modifier.width(4.dp))
+                                Text(
+                                    text = schoolWorkspace?.schoolCode?.ifBlank { profile.schoolCode }
+                                        ?: profile.schoolCode.ifBlank { "Link School" },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = Color.White,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1
+                                )
+                            }
                         }
                     }
                     Spacer(Modifier.height(10.dp))
@@ -287,16 +322,100 @@ fun HomeDashboardScreen(
             }
         }
 
-        // Empty workspace prompt
+        // Pending join approval banner
+        if (profile.pendingSchoolCode.isNotBlank()) {
+            item {
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            Icons.Rounded.Lock,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(Modifier.width(10.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                "Pending approval: ${profile.pendingSchoolCode}",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer
+                            )
+                            Text(
+                                "Waiting for Principal approval to access shared school records.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.85f)
+                            )
+                        }
+                        TextButton(onClick = onCancelPendingJoin) { Text("Cancel") }
+                    }
+                }
+            }
+        }
+
+        // Empty workspace prompt (+ one-tap legacy import when inside an approved isolated school)
         if (students.isEmpty() && assessments.isEmpty()) {
             item {
-                EmptyStateCard(
-                    title = "No CBC learners yet",
-                    subtitle = "Load Kenyan CBC sample learners, strand assessments, attendance, and offline textbooks to start right away.",
-                    actionLabel = "Load CBC Sample School",
-                    onAction = onLoadSampleData,
-                    icon = Icons.Rounded.Groups
-                )
+                if (isApprovedInSchool) {
+                    Surface(
+                        shape = RoundedCornerShape(20.dp),
+                        color = MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(18.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(
+                                    Icons.Rounded.UploadFile,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary
+                                )
+                                Spacer(Modifier.width(10.dp))
+                                Column {
+                                    Text("Start ${schoolWorkspace?.schoolName ?: "Your School"}", style = MaterialTheme.typography.titleSmall)
+                                    Text(
+                                        "Import your personal records into this isolated school workspace or enroll learners.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Button(
+                                    onClick = onImportLegacyRecords,
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Text("Import My Records")
+                                }
+                                OutlinedButton(
+                                    onClick = onQuickAddStudent,
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Text("Add Student")
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    EmptyStateCard(
+                        title = "No CBC learners yet",
+                        subtitle = "Load Kenyan CBC sample learners, strand assessments, attendance, and offline textbooks to start right away.",
+                        actionLabel = "Load CBC Sample School",
+                        onAction = onLoadSampleData,
+                        icon = Icons.Rounded.Groups
+                    )
+                }
             }
         }
 
@@ -351,6 +470,142 @@ fun HomeDashboardScreen(
                     modifier = Modifier.weight(1f),
                     testTag = "quick_action_library"
                 )
+            }
+        }
+
+        // Staffroom Hub & Parent SMS Shortcuts
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(52.dp)
+                        .clickable(onClick = onOpenStaffroomHub)
+                        .testTag("open_staffroom_hub_card")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center
+                    ) {
+                        Icon(
+                            Icons.Rounded.Forum,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = if (pendingJoinCount > 0) "Staffroom ($pendingJoinCount)" else "Staffroom",
+                            style = MaterialTheme.typography.labelLarge,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(52.dp)
+                        .clickable(onClick = onOpenParentSms)
+                        .testTag("open_parent_sms_card")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center
+                    ) {
+                        Icon(
+                            Icons.Rounded.Sms,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.secondary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = "Parent SMS",
+                            style = MaterialTheme.typography.labelLarge,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+        }
+
+        // 3-Way Quick-Add Card for Principal, Deputies, Admin & ICT Teacher
+        if (profile.effectiveCanManageStudents) {
+            item {
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Text(
+                            "Quick Add People",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            OutlinedButton(
+                                onClick = onQuickAddStudent,
+                                shape = RoundedCornerShape(12.dp),
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(48.dp)
+                                    .testTag("home_quick_add_student")
+                            ) {
+                                Icon(Icons.Rounded.PersonAdd, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text("Student", maxLines = 1)
+                            }
+                            OutlinedButton(
+                                onClick = onQuickAddTeacher,
+                                shape = RoundedCornerShape(12.dp),
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(48.dp)
+                                    .testTag("home_quick_add_teacher")
+                            ) {
+                                Icon(Icons.Rounded.GroupAdd, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text("Teacher", maxLines = 1)
+                            }
+                            OutlinedButton(
+                                onClick = onQuickAddParent,
+                                shape = RoundedCornerShape(12.dp),
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(48.dp)
+                                    .testTag("home_quick_add_parent")
+                            ) {
+                                Icon(Icons.Rounded.Groups, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text("Parent", maxLines = 1)
+                            }
+                        }
+                    }
+                }
             }
         }
 

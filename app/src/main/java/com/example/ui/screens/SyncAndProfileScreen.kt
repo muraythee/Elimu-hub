@@ -37,12 +37,18 @@ import androidx.compose.material.icons.rounded.CloudSync
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.Forum
 import androidx.compose.material.icons.rounded.Gavel
+import androidx.compose.material.icons.rounded.GroupAdd
 import androidx.compose.material.icons.rounded.Groups
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.PersonAdd
 import androidx.compose.material.icons.rounded.Save
+import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.Sync
+import androidx.compose.material.icons.rounded.UploadFile
 import androidx.compose.material.icons.rounded.Workspaces
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -74,8 +80,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.cbc.CbcCurriculum
+import com.example.data.model.DirectoryEntryType
 import com.example.data.model.RoleCategory
 import com.example.data.model.SchoolCategory
+import com.example.data.model.SchoolDirectoryEntry
+import com.example.data.model.SchoolWorkspace
 import com.example.data.model.Student
 import com.example.data.model.SyncMetadata
 import com.example.data.model.UserProfile
@@ -96,10 +105,21 @@ private enum class SettingsSectionTab(val label: String, val tag: String) {
     ROSTER("Roster", "settings_tab_roster")
 }
 
+private enum class RosterFilter(val label: String) {
+    STUDENTS("Students"),
+    TEACHERS("Teachers"),
+    PARENTS("Parents")
+}
+
 @Composable
 fun SyncAndProfileScreen(
     profile: UserProfile,
     students: List<Student>,
+    directory: List<SchoolDirectoryEntry> = emptyList(),
+    schoolWorkspace: SchoolWorkspace? = null,
+    isApprovedInSchool: Boolean = false,
+    isSchoolAdmin: Boolean = false,
+    pendingJoinCount: Int = 0,
     syncMetadata: SyncMetadata,
     dataSaverEnabled: Boolean,
     lastSyncedEpochMs: Long,
@@ -116,13 +136,20 @@ fun SyncAndProfileScreen(
     onUpdateSchoolCategory: (SchoolCategory) -> Unit,
     onUpdateContact: (String, String) -> Unit,
     onChangeTerm: (String) -> Unit,
+    onOpenSchoolSwitcher: (Int) -> Unit = {},
+    onOpenStaffroomHub: () -> Unit = {},
+    onUpdateJoinPolicy: (Boolean) -> Unit = {},
+    onImportLegacyRecords: () -> Unit = {},
     onAddStudent: (String, String, String, String, String, String, String, Long, String, () -> Unit) -> Unit,
     onDeleteStudent: (String, String) -> Unit,
+    onOpenAddDirectory: (DirectoryEntryType) -> Unit = {},
+    onDeleteDirectoryEntry: (String, String) -> Unit = { _, _ -> },
     onLoadSampleData: () -> Unit,
     onSignOut: () -> Unit
 ) {
     BackHandler { onBack() }
     var activeTab by remember { mutableStateOf(SettingsSectionTab.SYNC_THEME) }
+    var rosterFilter by remember { mutableStateOf(RosterFilter.STUDENTS) }
     var showAddStudentDialog by remember { mutableStateOf(false) }
     var activeRoleCategory by remember(profile.roleEnum) { mutableStateOf(profile.roleEnum.category) }
     var showBomSeats by remember { mutableStateOf(false) }
@@ -363,6 +390,109 @@ fun SyncAndProfileScreen(
             }
 
             SettingsSectionTab.ROLES_SCHOOL -> {
+                // Multi-School Isolation & Live Workspace Card
+                item {
+                    Surface(
+                        shape = RoundedCornerShape(22.dp),
+                        color = MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(18.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        if (isApprovedInSchool) "ISOLATED SCHOOL WORKSPACE" else "PERSONAL WORKSPACE",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Text(
+                                        schoolWorkspace?.schoolCode?.ifBlank { profile.schoolCode }
+                                            ?: profile.schoolCode.ifBlank { "No school code linked" },
+                                        style = MaterialTheme.typography.titleLarge,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Text(
+                                        if (isApprovedInSchool) "${schoolWorkspace?.memberUids?.size ?: 1} approved staff • ${profile.joinedSchoolCodes.size} linked school(s)"
+                                        else "Create or join your school so learners and chat stay separated per school.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Button(
+                                    onClick = { onOpenSchoolSwitcher(0) },
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("settings_switch_school_button")
+                                ) {
+                                    Icon(Icons.Rounded.SwapHoriz, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("Switch / Join", maxLines = 1)
+                                }
+                                OutlinedButton(
+                                    onClick = onOpenStaffroomHub,
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Icon(Icons.Rounded.Forum, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(if (pendingJoinCount > 0) "Staff ($pendingJoinCount)" else "Staffroom", maxLines = 1)
+                                }
+                            }
+                            if (isApprovedInSchool) {
+                                OutlinedButton(
+                                    onClick = onImportLegacyRecords,
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Icon(Icons.Rounded.UploadFile, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("Import Personal Records Into This School")
+                                }
+                            }
+                            if (isSchoolAdmin && schoolWorkspace != null) {
+                                val approvalOn = schoolWorkspace.joinPolicy != "OPEN"
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        if (approvalOn) Icons.Rounded.Lock else Icons.Rounded.LockOpen,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Spacer(Modifier.width(8.dp))
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text("Require Principal Approval", style = MaterialTheme.typography.bodyMedium)
+                                        Text(
+                                            if (approvalOn) "New staff wait in the Requests tab before seeing records"
+                                            else "Anyone with the school code joins immediately",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                    Switch(
+                                        checked = approvalOn,
+                                        onCheckedChange = onUpdateJoinPolicy
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
                 // School Registration Category (Basic Education Act, 2026)
                 item {
                     SectionHeader(title = "School Category (2026 Act)")
@@ -785,12 +915,28 @@ fun SyncAndProfileScreen(
             }
 
             SettingsSectionTab.ROSTER -> {
+                val teacherEntries = directory.filter { it.typeEnum == DirectoryEntryType.TEACHER }
+                val parentEntries = directory.filter { it.typeEnum == DirectoryEntryType.PARENT }
+
                 item {
-                    SectionHeader(
-                        title = "Learner Roster (${students.size})",
-                        actionLabel = if (profile.effectiveCanManageStudents) "Add Learner" else null,
-                        onAction = if (profile.effectiveCanManageStudents) ({ showAddStudentDialog = true }) else null
-                    )
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        RosterFilter.entries.forEach { rf ->
+                            val count = when (rf) {
+                                RosterFilter.STUDENTS -> students.size
+                                RosterFilter.TEACHERS -> teacherEntries.size
+                                RosterFilter.PARENTS -> parentEntries.size
+                            }
+                            FilterChip(
+                                selected = rosterFilter == rf,
+                                onClick = { rosterFilter = rf },
+                                label = { Text("${rf.label} ($count)") },
+                                modifier = Modifier.testTag("roster_filter_${rf.name.lowercase()}")
+                            )
+                        }
+                    }
                 }
 
                 if (profile.hasRole(WorkspaceRole.ICT_TEACHER)) {
@@ -801,7 +947,7 @@ fun SyncAndProfileScreen(
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Text(
-                                "ICT Teacher privileges active: you can add and remove learners from the digital roster.",
+                                "ICT Teacher privileges active: you can add and remove students, teachers, and parents.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onPrimaryContainer,
                                 modifier = Modifier.padding(14.dp)
@@ -810,75 +956,173 @@ fun SyncAndProfileScreen(
                     }
                 }
 
-                if (students.isEmpty()) {
-                    item {
-                        Surface(
-                            shape = RoundedCornerShape(20.dp),
-                            color = MaterialTheme.colorScheme.surface,
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(24.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                Icon(
-                                    Icons.Rounded.Groups,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(32.dp)
-                                )
-                                Text("No learners enrolled yet", style = MaterialTheme.typography.titleMedium)
-                                OutlinedButton(
-                                    onClick = onLoadSampleData,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(48.dp),
-                                    shape = RoundedCornerShape(14.dp)
+                when (rosterFilter) {
+                    RosterFilter.STUDENTS -> {
+                        item {
+                            SectionHeader(
+                                title = "Students (${students.size})",
+                                actionLabel = if (profile.effectiveCanManageStudents) "Add Student" else null,
+                                onAction = if (profile.effectiveCanManageStudents) ({ showAddStudentDialog = true }) else null
+                            )
+                        }
+                        if (students.isEmpty()) {
+                            item {
+                                Surface(
+                                    shape = RoundedCornerShape(20.dp),
+                                    color = MaterialTheme.colorScheme.surface,
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                    modifier = Modifier.fillMaxWidth()
                                 ) {
-                                    Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                                    Spacer(Modifier.width(6.dp))
-                                    Text("Load CBC Starter School Data")
+                                    Column(
+                                        modifier = Modifier.padding(24.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        Icon(
+                                            Icons.Rounded.Groups,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(32.dp)
+                                        )
+                                        Text("No learners enrolled yet", style = MaterialTheme.typography.titleMedium)
+                                        OutlinedButton(
+                                            onClick = onLoadSampleData,
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .height(48.dp),
+                                            shape = RoundedCornerShape(14.dp)
+                                        ) {
+                                            Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                                            Spacer(Modifier.width(6.dp))
+                                            Text("Load CBC Starter School Data")
+                                        }
+                                    }
+                                }
+                            }
+                        } else {
+                            items(students, key = { it.id }) { s ->
+                                Surface(
+                                    shape = RoundedCornerShape(18.dp),
+                                    color = MaterialTheme.colorScheme.surface,
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(16.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                            Text(s.fullName, style = MaterialTheme.typography.titleSmall)
+                                            Text(
+                                                "${s.gradeLevel} ${s.stream} • ${s.upiNumber}",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                            Text(
+                                                "${s.parentName} • ${formatKes(s.feeBalanceKes)}",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.primary
+                                            )
+                                        }
+                                        if (profile.effectiveCanManageStudents) {
+                                            IconButton(
+                                                onClick = { onDeleteStudent(s.id, s.fullName) },
+                                                modifier = Modifier.testTag("delete_student_${s.id}")
+                                            ) {
+                                                Icon(
+                                                    Icons.Rounded.DeleteOutline,
+                                                    contentDescription = "Remove learner",
+                                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
+                                        }
+                                    }
                                 }
                             }
                         }
                     }
-                } else {
-                    items(students, key = { it.id }) { s ->
-                        Surface(
-                            shape = RoundedCornerShape(18.dp),
-                            color = MaterialTheme.colorScheme.surface,
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(16.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                    Text(s.fullName, style = MaterialTheme.typography.titleSmall)
-                                    Text(
-                                        "${s.gradeLevel} ${s.stream} • ${s.upiNumber}",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                    Text(
-                                        "${s.parentName} • ${formatKes(s.feeBalanceKes)}",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.primary
-                                    )
-                                }
-                                if (profile.effectiveCanManageStudents) {
-                                    IconButton(
-                                        onClick = { onDeleteStudent(s.id, s.fullName) },
-                                        modifier = Modifier.testTag("delete_student_${s.id}")
+
+                    RosterFilter.TEACHERS, RosterFilter.PARENTS -> {
+                        val entryType = if (rosterFilter == RosterFilter.TEACHERS) DirectoryEntryType.TEACHER else DirectoryEntryType.PARENT
+                        val list = if (entryType == DirectoryEntryType.TEACHER) teacherEntries else parentEntries
+                        item {
+                            SectionHeader(
+                                title = "${rosterFilter.label} (${list.size})",
+                                actionLabel = if (profile.effectiveCanManageStudents) "Add ${entryType.label.substringBefore(" ")}" else null,
+                                onAction = if (profile.effectiveCanManageStudents) ({ onOpenAddDirectory(entryType) }) else null
+                            )
+                        }
+                        if (list.isEmpty()) {
+                            item {
+                                Surface(
+                                    shape = RoundedCornerShape(20.dp),
+                                    color = MaterialTheme.colorScheme.surface,
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(24.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.spacedBy(10.dp)
                                     ) {
                                         Icon(
-                                            Icons.Rounded.DeleteOutline,
-                                            contentDescription = "Remove learner",
-                                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                            Icons.Rounded.GroupAdd,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(32.dp)
                                         )
+                                        Text("No ${rosterFilter.label.lowercase()} listed yet", style = MaterialTheme.typography.titleMedium)
+                                        if (profile.effectiveCanManageStudents) {
+                                            Button(
+                                                onClick = { onOpenAddDirectory(entryType) },
+                                                shape = RoundedCornerShape(14.dp)
+                                            ) {
+                                                Text("Add ${entryType.label.substringBefore(" ")}")
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        } else {
+                            items(list, key = { it.id }) { entry ->
+                                Surface(
+                                    shape = RoundedCornerShape(18.dp),
+                                    color = MaterialTheme.colorScheme.surface,
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(16.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                            Text(entry.fullName, style = MaterialTheme.typography.titleSmall)
+                                            Text(
+                                                "${entry.roleOrRelation} • ${entry.assignment}",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                            if (entry.contactPhone.isNotBlank() || entry.contactEmail.isNotBlank()) {
+                                                Text(
+                                                    listOf(entry.contactPhone, entry.contactEmail)
+                                                        .filter { it.isNotBlank() }
+                                                        .joinToString(" • "),
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.primary
+                                                )
+                                            }
+                                        }
+                                        if (profile.effectiveCanManageStudents) {
+                                            IconButton(
+                                                onClick = { onDeleteDirectoryEntry(entry.id, entry.fullName) }
+                                            ) {
+                                                Icon(
+                                                    Icons.Rounded.DeleteOutline,
+                                                    contentDescription = "Remove ${entry.fullName}",
+                                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
+                                        }
                                     }
                                 }
                             }

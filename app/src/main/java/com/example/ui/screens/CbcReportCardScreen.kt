@@ -25,6 +25,7 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Print
 import androidx.compose.material.icons.rounded.School
 import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.Sms
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -47,6 +48,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.data.cbc.CbcCurriculum
+import com.example.data.export.ParentSmsHelper
 import com.example.data.model.AttendanceRecord
 import com.example.data.model.AttendanceStatus
 import com.example.data.model.CbcAssessment
@@ -65,7 +67,9 @@ fun CbcReportCardScreen(
     initialStudentId: String?,
     assessments: List<CbcAssessment>,
     attendance: List<AttendanceRecord>,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    onOpenSmsDispatch: (String?) -> Unit = {},
+    onMarkSmsSent: (Student) -> Unit = {}
 ) {
     BackHandler { onBack() }
     val context = LocalContext.current
@@ -144,34 +148,62 @@ fun CbcReportCardScreen(
             val overall = CbcCurriculum.aggregateLevel(studentAssessments)
             val grouped = studentAssessments.groupBy { it.learningArea }
 
-            // Export Actions
+            // Export & Parent SMS Actions
             item {
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Button(
-                        onClick = {
-                            ReportCardExporter.printReportCardPdf(context, profile, student, studentAssessments, studentAttendance)
-                        },
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("print_report_pdf_button"),
-                        shape = RoundedCornerShape(12.dp)
-                    ) {
-                        Icon(Icons.Rounded.Print, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("Print / PDF")
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Button(
+                            onClick = {
+                                ReportCardExporter.printReportCardPdf(context, profile, student, studentAssessments, studentAttendance)
+                            },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("print_report_pdf_button"),
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Icon(Icons.Rounded.Print, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Print / PDF")
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                ReportCardExporter.shareAsText(context, profile, student, studentAssessments, studentAttendance)
+                            },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("share_report_button"),
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Icon(Icons.Rounded.Share, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Share")
+                        }
                     }
-                    OutlinedButton(
-                        onClick = {
-                            ReportCardExporter.shareAsText(context, profile, student, studentAssessments, studentAttendance)
-                        },
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("share_report_button"),
-                        shape = RoundedCornerShape(12.dp)
-                    ) {
-                        Icon(Icons.Rounded.Share, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("Share")
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        OutlinedButton(
+                            onClick = {
+                                val smsBody = ParentSmsHelper.buildSmsBody(profile, student, assessments, attendance)
+                                ParentSmsHelper.openSmsComposer(context, student.parentPhone, smsBody)
+                                onMarkSmsSent(student)
+                            },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("report_text_parent_button"),
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Icon(Icons.Rounded.Sms, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Text Parent")
+                        }
+                        OutlinedButton(
+                            onClick = { onOpenSmsDispatch(student.id) },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("report_sms_list_button"),
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Text("SMS List")
+                        }
                     }
                 }
             }

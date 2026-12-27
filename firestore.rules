@@ -19,6 +19,10 @@ service cloud.firestore {
       return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
     }
 
+    function isValidSchoolCode(code) {
+      return code is string && code.size() >= 3 && code.size() <= 40 && code.matches('^[A-Z0-9_\\-]+$');
+    }
+
     function incoming() {
       return request.resource.data;
     }
@@ -37,6 +41,46 @@ service cloud.firestore {
 
     function isValidTerm(term) {
       return term in ['Term 1', 'Term 2', 'Term 3'];
+    }
+
+    function isValidMemberUids(data) {
+      return data.memberUids is list &&
+        data.memberUids.size() >= 1 &&
+        data.memberUids.size() <= 60 &&
+        data.memberUids[0] is string;
+    }
+
+    function isValidAdminUids(data) {
+      return data.adminUids is list &&
+        data.adminUids.size() >= 1 &&
+        data.adminUids.size() <= 20 &&
+        data.adminUids[0] is string;
+    }
+
+    function isValidSchoolCodeList(data, field, maxLen) {
+      return !(field in data) || (data[field] is list && data[field].size() <= maxLen);
+    }
+
+    function isValidSchoolCategory(cat) {
+      return cat in ['COMPREHENSIVE', 'SENIOR_SECONDARY'];
+    }
+
+    function isParentSchoolMember(schoolCode) {
+      return request.auth.uid in getAfter(/databases/$(database)/documents/schools/$(schoolCode)).data.memberUids;
+    }
+
+    function isSchoolAdmin(schoolCode) {
+      let school = get(/databases/$(database)/documents/schools/$(schoolCode)).data;
+      return request.auth.uid == school.ownerUid ||
+        ('adminUids' in school && request.auth.uid in school.adminUids);
+    }
+
+    function isPeerJoinMemberAppend() {
+      return incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'updatedAt']) &&
+        incoming().memberUids.hasAll(existing().memberUids) &&
+        incoming().memberUids.size() <= existing().memberUids.size() + 1 &&
+        request.auth.uid in incoming().memberUids &&
+        incoming().createdAt == existing().createdAt;
     }
 
     // --- VALIDATION BLUEPRINTS ---
@@ -77,8 +121,10 @@ service cloud.firestore {
         data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100 &&
         data.schoolName is string && data.schoolName.size() >= 1 && data.schoolName.size() <= 120 &&
         isOptString(data, 'schoolCode', 40) &&
+        isValidSchoolCodeList(data, 'joinedSchoolCodes', 15) &&
+        isOptString(data, 'pendingSchoolCode', 40) &&
         isOptString(data, 'county', 60) &&
-        (!('schoolCategory' in data) || data.schoolCategory in ['COMPREHENSIVE', 'SENIOR_SECONDARY']) &&
+        (!('schoolCategory' in data) || isValidSchoolCategory(data.schoolCategory)) &&
         isOptString(data, 'contactPhone', 40) &&
         isOptString(data, 'contactEmail', 120) &&
         isValidWorkspaceRole(data.workspaceRole) &&
@@ -187,6 +233,89 @@ service cloud.firestore {
         isValidTimestamp(data.updatedAt);
     }
 
+    function isValidSchoolDirectoryEntry(data, userId) {
+      return data.userId is string && data.userId == userId &&
+        data.entryType in ['TEACHER', 'PARENT'] &&
+        data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 100 &&
+        data.roleOrRelation is string && data.roleOrRelation.size() >= 2 && data.roleOrRelation.size() <= 80 &&
+        data.assignment is string && data.assignment.size() >= 1 && data.assignment.size() <= 120 &&
+        isOptString(data, 'contactPhone', 40) &&
+        isOptString(data, 'contactEmail', 120) &&
+        isOptString(data, 'staffCode', 40) &&
+        data.addedBy is string && data.addedBy.size() >= 1 && data.addedBy.size() <= 100 &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidSchoolWorkspace(data, schoolCode) {
+      return data.schoolCode is string && data.schoolCode == schoolCode &&
+        data.schoolName is string && data.schoolName.size() >= 1 && data.schoolName.size() <= 120 &&
+        data.county is string && data.county.size() >= 1 && data.county.size() <= 60 &&
+        (!('schoolCategory' in data) || isValidSchoolCategory(data.schoolCategory)) &&
+        (!('joinPolicy' in data) || data.joinPolicy in ['APPROVAL_REQUIRED', 'OPEN']) &&
+        data.ownerUid is string && isValidId(data.ownerUid) &&
+        isValidMemberUids(data) &&
+        (!('adminUids' in data) || isValidAdminUids(data)) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidSchoolJoinRequest(data, schoolCode, requesterUid) {
+      return data.requesterUid is string && data.requesterUid == requesterUid &&
+        data.schoolCode is string && data.schoolCode == schoolCode &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100 &&
+        isValidWorkspaceRole(data.requestedRole) &&
+        isOptString(data, 'note', 200) &&
+        data.status in ['PENDING', 'APPROVED', 'DECLINED'] &&
+        isOptString(data, 'reviewedBy', 100) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidSharedDocMeta(data, schoolCode) {
+      return data.schoolCode is string && data.schoolCode == schoolCode &&
+        isValidMemberUids(data);
+    }
+
+    function isValidSchoolMember(data, schoolCode, memberUid) {
+      return data.userId is string && data.userId == memberUid &&
+        data.schoolCode is string && data.schoolCode == schoolCode &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100 &&
+        isValidWorkspaceRole(data.workspaceRole) &&
+        isValidSecondaryRoles(data) &&
+        data.lastAction is string && data.lastAction.size() >= 1 && data.lastAction.size() <= 180 &&
+        isValidTimestamp(data.lastActiveAt) &&
+        isValidMemberUids(data) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidStaffActivity(data, schoolCode) {
+      return data.actorUid is string && isValidId(data.actorUid) &&
+        data.actorName is string && data.actorName.size() >= 1 && data.actorName.size() <= 100 &&
+        data.actorRole is string && data.actorRole.size() >= 1 && data.actorRole.size() <= 40 &&
+        data.schoolCode is string && data.schoolCode == schoolCode &&
+        data.actionType in ['ASSESSMENT', 'ATTENDANCE', 'LEARNER', 'ASSIGNMENT', 'REGISTER', 'SMS', 'NOTICE', 'MESSAGE', 'SCHOOL'] &&
+        data.summary is string && data.summary.size() >= 2 && data.summary.size() <= 240 &&
+        isOptString(data, 'targetGrade', 40) &&
+        isValidMemberUids(data) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidStaffMessage(data, schoolCode) {
+      return data.authorUid is string && isValidId(data.authorUid) &&
+        data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 100 &&
+        data.authorRole is string && data.authorRole.size() >= 1 && data.authorRole.size() <= 40 &&
+        data.schoolCode is string && data.schoolCode == schoolCode &&
+        data.topic in ['GENERAL', 'ACADEMICS', 'WELFARE', 'URGENT'] &&
+        data.body is string && data.body.size() >= 1 && data.body.size() <= 1000 &&
+        data.pinned is bool &&
+        isValidMemberUids(data) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
     // --- USER WORKSPACE ROOT ---
     match /users/{userId} {
       allow get: if isOwner(userId) && isValidId(userId);
@@ -195,7 +324,7 @@ service cloud.firestore {
       allow create: if isOwner(userId) &&
         isValidId(userId) &&
         incoming().keys().hasAll(['userId', 'displayName', 'schoolName', 'workspaceRole', 'currentTerm', 'academicYear', 'createdAt', 'updatedAt']) &&
-        incoming().keys().hasOnly(['userId', 'displayName', 'schoolName', 'schoolCode', 'county', 'schoolCategory', 'contactPhone', 'contactEmail', 'workspaceRole', 'secondaryRoles', 'currentTerm', 'academicYear', 'selectedStudentId', 'seeded', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['userId', 'displayName', 'schoolName', 'schoolCode', 'joinedSchoolCodes', 'pendingSchoolCode', 'county', 'schoolCategory', 'contactPhone', 'contactEmail', 'workspaceRole', 'secondaryRoles', 'currentTerm', 'academicYear', 'selectedStudentId', 'seeded', 'createdAt', 'updatedAt']) &&
         isValidUserProfile(incoming(), userId);
 
       allow update: if isOwner(userId) &&
@@ -203,7 +332,7 @@ service cloud.firestore {
         isValidUserProfile(incoming(), userId) &&
         incoming().userId == existing().userId &&
         incoming().createdAt == existing().createdAt &&
-        incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'schoolName', 'schoolCode', 'county', 'schoolCategory', 'contactPhone', 'contactEmail', 'workspaceRole', 'secondaryRoles', 'currentTerm', 'academicYear', 'selectedStudentId', 'seeded', 'updatedAt']);
+        incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'schoolName', 'schoolCode', 'joinedSchoolCodes', 'pendingSchoolCode', 'county', 'schoolCategory', 'contactPhone', 'contactEmail', 'workspaceRole', 'secondaryRoles', 'currentTerm', 'academicYear', 'selectedStudentId', 'seeded', 'updatedAt']);
 
       allow delete: if isOwner(userId) && isValidId(userId);
 
@@ -334,6 +463,417 @@ service cloud.firestore {
           incoming().diff(existing()).affectedKeys().hasOnly(['title', 'body', 'category', 'targetAudience', 'authorName', 'pinned', 'updatedAt']);
 
         allow delete: if isOwner(userId) && isValidId(announcementId);
+      }
+
+      // --- SCHOOL DIRECTORY (TEACHERS & PARENTS) ---
+      match /directory/{entryId} {
+        allow list: if isOwner(userId);
+        allow get: if isOwner(userId) && isValidId(entryId);
+
+        allow create: if isOwner(userId) &&
+          isValidId(entryId) &&
+          incoming().keys().hasAll(['userId', 'entryType', 'fullName', 'roleOrRelation', 'assignment', 'addedBy', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'entryType', 'fullName', 'roleOrRelation', 'assignment', 'contactPhone', 'contactEmail', 'staffCode', 'addedBy', 'createdAt', 'updatedAt']) &&
+          isValidSchoolDirectoryEntry(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+          isValidId(entryId) &&
+          isValidSchoolDirectoryEntry(incoming(), userId) &&
+          incoming().userId == existing().userId &&
+          incoming().entryType == existing().entryType &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'roleOrRelation', 'assignment', 'contactPhone', 'contactEmail', 'staffCode', 'addedBy', 'updatedAt']);
+
+        allow delete: if isOwner(userId) && isValidId(entryId);
+      }
+    }
+
+    // --- SHARED LIVE SCHOOL WORKSPACE (KEYED BY SCHOOL CODE, NON-PII ONLY) ---
+    match /schools/{schoolCode} {
+      allow get: if isSignedIn() && isValidSchoolCode(schoolCode);
+      allow list: if false;
+
+      allow create: if isSignedIn() &&
+        isValidSchoolCode(schoolCode) &&
+        incoming().keys().hasAll(['schoolCode', 'schoolName', 'county', 'ownerUid', 'memberUids', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['schoolCode', 'schoolName', 'county', 'schoolCategory', 'joinPolicy', 'ownerUid', 'memberUids', 'adminUids', 'createdAt', 'updatedAt']) &&
+        isValidSchoolWorkspace(incoming(), schoolCode) &&
+        incoming().ownerUid == request.auth.uid &&
+        incoming().memberUids == [request.auth.uid] &&
+        (!('adminUids' in incoming()) || incoming().adminUids == [request.auth.uid]);
+
+      allow update: if isSignedIn() &&
+        isValidSchoolCode(schoolCode) &&
+        isValidSchoolWorkspace(incoming(), schoolCode) &&
+        incoming().ownerUid == existing().ownerUid &&
+        incoming().schoolCode == existing().schoolCode &&
+        incoming().createdAt == existing().createdAt &&
+        (
+          // Action 1: Admin/Owner manages school metadata, approved members, or admin delegates
+          ((request.auth.uid == existing().ownerUid || ('adminUids' in existing() && request.auth.uid in existing().adminUids)) &&
+            existing().ownerUid in incoming().memberUids &&
+            (!('adminUids' in incoming()) || existing().ownerUid in incoming().adminUids) &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['schoolName', 'county', 'schoolCategory', 'joinPolicy', 'memberUids', 'adminUids', 'updatedAt'])) ||
+          // Action 2: Self-join allowed ONLY when school explicitly sets joinPolicy == 'OPEN'
+          ('joinPolicy' in existing() && existing().joinPolicy == 'OPEN' && isPeerJoinMemberAppend())
+        );
+
+      allow delete: if isSignedIn() && isValidSchoolCode(schoolCode) && existing().ownerUid == request.auth.uid;
+
+      // --- JOIN REQUESTS (PRINCIPAL / ADMIN APPROVAL GATE) ---
+      match /joinRequests/{requesterUid} {
+        allow get: if isSignedIn() && isValidSchoolCode(schoolCode) && isValidId(requesterUid) &&
+          (request.auth.uid == requesterUid || isSchoolAdmin(schoolCode));
+        allow list: if isSignedIn() && isValidSchoolCode(schoolCode) && isSchoolAdmin(schoolCode);
+
+        allow create: if isSignedIn() &&
+          isValidSchoolCode(schoolCode) &&
+          isValidId(requesterUid) &&
+          request.auth.uid == requesterUid &&
+          exists(/databases/$(database)/documents/schools/$(schoolCode)) &&
+          incoming().keys().hasAll(['requesterUid', 'schoolCode', 'displayName', 'requestedRole', 'status', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['requesterUid', 'schoolCode', 'displayName', 'requestedRole', 'note', 'status', 'reviewedBy', 'createdAt', 'updatedAt']) &&
+          isValidSchoolJoinRequest(incoming(), schoolCode, requesterUid) &&
+          incoming().status == 'PENDING';
+
+        allow update: if isSignedIn() &&
+          isValidSchoolCode(schoolCode) &&
+          isValidId(requesterUid) &&
+          isSchoolAdmin(schoolCode) &&
+          isValidSchoolJoinRequest(incoming(), schoolCode, requesterUid) &&
+          incoming().requesterUid == existing().requesterUid &&
+          incoming().schoolCode == existing().schoolCode &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'reviewedBy', 'updatedAt']);
+
+        allow delete: if isSignedIn() && isValidSchoolCode(schoolCode) && isValidId(requesterUid) &&
+          (request.auth.uid == requesterUid || isSchoolAdmin(schoolCode));
+      }
+
+      // --- NON-PII STAFF PRESENCE ---
+      match /members/{memberUid} {
+        allow list: if isSignedIn() && request.auth.uid in resource.data.memberUids;
+        allow get: if isSignedIn() && isValidSchoolCode(schoolCode) && isValidId(memberUid) &&
+          (request.auth.uid == memberUid || request.auth.uid in existing().memberUids);
+
+        allow create: if isSignedIn() &&
+          isValidSchoolCode(schoolCode) &&
+          isValidId(memberUid) &&
+          (request.auth.uid == memberUid || isSchoolAdmin(schoolCode)) &&
+          incoming().keys().hasAll(['userId', 'schoolCode', 'displayName', 'workspaceRole', 'lastAction', 'lastActiveAt', 'memberUids', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'schoolCode', 'displayName', 'workspaceRole', 'secondaryRoles', 'lastAction', 'lastActiveAt', 'memberUids', 'createdAt', 'updatedAt']) &&
+          isValidSchoolMember(incoming(), schoolCode, memberUid) &&
+          request.auth.uid in incoming().memberUids &&
+          isParentSchoolMember(schoolCode);
+
+        allow update: if isSignedIn() &&
+          isValidSchoolCode(schoolCode) &&
+          isValidId(memberUid) &&
+          isValidSchoolMember(incoming(), schoolCode, memberUid) &&
+          incoming().userId == existing().userId &&
+          incoming().schoolCode == existing().schoolCode &&
+          incoming().createdAt == existing().createdAt &&
+          (
+            // Action 1: Self updates presence, role badge, or lastAction
+            (request.auth.uid == memberUid &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'workspaceRole', 'secondaryRoles', 'lastAction', 'lastActiveAt', 'memberUids', 'updatedAt'])) ||
+            // Action 2: School admin manages memberUids (approval/removal) or role badge
+            (isSchoolAdmin(schoolCode) &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['workspaceRole', 'secondaryRoles', 'memberUids', 'updatedAt'])) ||
+            // Action 3: OPEN school peer UID backfill
+            (isPeerJoinMemberAppend() && isParentSchoolMember(schoolCode))
+          );
+
+        allow delete: if isSignedIn() && isValidSchoolCode(schoolCode) && isValidId(memberUid) &&
+          (request.auth.uid == memberUid || isSchoolAdmin(schoolCode));
+      }
+
+      // --- SCHOOL-ISOLATED STUDENTS ---
+      match /students/{studentId} {
+        allow list: if isSignedIn() && request.auth.uid in resource.data.memberUids;
+        allow get: if isSignedIn() && isValidSchoolCode(schoolCode) && isValidId(studentId) &&
+          request.auth.uid in existing().memberUids;
+
+        allow create: if isSignedIn() &&
+          isValidSchoolCode(schoolCode) &&
+          isValidId(studentId) &&
+          isParentSchoolMember(schoolCode) &&
+          isValidSharedDocMeta(incoming(), schoolCode) &&
+          request.auth.uid in incoming().memberUids &&
+          incoming().keys().hasAll(['userId', 'schoolCode', 'memberUids', 'fullName', 'upiNumber', 'gradeLevel', 'stream', 'pathway', 'parentName', 'feeBalanceKes', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'schoolCode', 'memberUids', 'fullName', 'upiNumber', 'gradeLevel', 'stream', 'pathway', 'parentName', 'parentPhone', 'feeBalanceKes', 'gender', 'createdAt', 'updatedAt']) &&
+          isValidStudent(incoming(), incoming().userId);
+
+        allow update: if isSignedIn() &&
+          isValidSchoolCode(schoolCode) &&
+          isValidId(studentId) &&
+          request.auth.uid in existing().memberUids &&
+          isValidSharedDocMeta(incoming(), schoolCode) &&
+          incoming().schoolCode == existing().schoolCode &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          isValidStudent(incoming(), existing().userId) &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'fullName', 'upiNumber', 'gradeLevel', 'stream', 'pathway', 'parentName', 'parentPhone', 'feeBalanceKes', 'gender', 'updatedAt']);
+
+        allow delete: if isSignedIn() && isValidSchoolCode(schoolCode) && isValidId(studentId) &&
+          (isSchoolAdmin(schoolCode) || (request.auth.uid in existing().memberUids && existing().userId == request.auth.uid));
+      }
+
+      // --- SCHOOL-ISOLATED CBC ASSESSMENTS ---
+      match /assessments/{assessmentId} {
+        allow list: if isSignedIn() && request.auth.uid in resource.data.memberUids;
+        allow get: if isSignedIn() && isValidSchoolCode(schoolCode) && isValidId(assessmentId) &&
+          request.auth.uid in existing().memberUids;
+
+        allow create: if isSignedIn() &&
+          isValidSchoolCode(schoolCode) &&
+          isValidId(assessmentId) &&
+          isParentSchoolMember(schoolCode) &&
+          isValidSharedDocMeta(incoming(), schoolCode) &&
+          request.auth.uid in incoming().memberUids &&
+          incoming().keys().hasAll(['userId', 'schoolCode', 'memberUids', 'studentId', 'studentName', 'gradeLevel', 'learningArea', 'strand', 'competencyLevel', 'numericScore', 'term', 'academicYear', 'assessedBy', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'schoolCode', 'memberUids', 'studentId', 'studentName', 'gradeLevel', 'learningArea', 'strand', 'subStrand', 'competencyLevel', 'numericScore', 'term', 'academicYear', 'coreCompetency', 'evidenceNote', 'teacherRemark', 'assessedBy', 'createdAt', 'updatedAt']) &&
+          isValidCbcAssessment(incoming(), incoming().userId);
+
+        allow update: if isSignedIn() &&
+          isValidSchoolCode(schoolCode) &&
+          isValidId(assessmentId) &&
+          request.auth.uid in existing().memberUids &&
+          isValidSharedDocMeta(incoming(), schoolCode) &&
+          incoming().schoolCode == existing().schoolCode &&
+          incoming().studentId == existing().studentId &&
+          incoming().createdAt == existing().createdAt &&
+          isValidCbcAssessment(incoming(), existing().userId) &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'studentName', 'gradeLevel', 'learningArea', 'strand', 'subStrand', 'competencyLevel', 'numericScore', 'term', 'academicYear', 'coreCompetency', 'evidenceNote', 'teacherRemark', 'assessedBy', 'updatedAt']);
+
+        allow delete: if isSignedIn() && isValidSchoolCode(schoolCode) && isValidId(assessmentId) &&
+          (isSchoolAdmin(schoolCode) || request.auth.uid in existing().memberUids);
+      }
+
+      // --- SCHOOL-ISOLATED ATTENDANCE ---
+      match /attendance/{attendanceId} {
+        allow list: if isSignedIn() && request.auth.uid in resource.data.memberUids;
+        allow get: if isSignedIn() && isValidSchoolCode(schoolCode) && isValidId(attendanceId) &&
+          request.auth.uid in existing().memberUids;
+
+        allow create: if isSignedIn() &&
+          isValidSchoolCode(schoolCode) &&
+          isValidId(attendanceId) &&
+          isParentSchoolMember(schoolCode) &&
+          isValidSharedDocMeta(incoming(), schoolCode) &&
+          request.auth.uid in incoming().memberUids &&
+          incoming().keys().hasAll(['userId', 'schoolCode', 'memberUids', 'studentId', 'studentName', 'gradeLevel', 'dateKey', 'status', 'term', 'recordedBy', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'schoolCode', 'memberUids', 'studentId', 'studentName', 'gradeLevel', 'dateKey', 'status', 'term', 'note', 'recordedBy', 'createdAt', 'updatedAt']) &&
+          isValidAttendanceRecord(incoming(), incoming().userId);
+
+        allow update: if isSignedIn() &&
+          isValidSchoolCode(schoolCode) &&
+          isValidId(attendanceId) &&
+          request.auth.uid in existing().memberUids &&
+          isValidSharedDocMeta(incoming(), schoolCode) &&
+          incoming().schoolCode == existing().schoolCode &&
+          incoming().studentId == existing().studentId &&
+          incoming().dateKey == existing().dateKey &&
+          incoming().createdAt == existing().createdAt &&
+          isValidAttendanceRecord(incoming(), existing().userId) &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'studentName', 'gradeLevel', 'status', 'term', 'note', 'recordedBy', 'updatedAt']);
+
+        allow delete: if isSignedIn() && isValidSchoolCode(schoolCode) && isValidId(attendanceId) &&
+          (isSchoolAdmin(schoolCode) || request.auth.uid in existing().memberUids);
+      }
+
+      // --- SCHOOL-ISOLATED ASSIGNMENTS ---
+      match /assignments/{assignmentId} {
+        allow list: if isSignedIn() && request.auth.uid in resource.data.memberUids;
+        allow get: if isSignedIn() && isValidSchoolCode(schoolCode) && isValidId(assignmentId) &&
+          request.auth.uid in existing().memberUids;
+
+        allow create: if isSignedIn() &&
+          isValidSchoolCode(schoolCode) &&
+          isValidId(assignmentId) &&
+          isParentSchoolMember(schoolCode) &&
+          isValidSharedDocMeta(incoming(), schoolCode) &&
+          request.auth.uid in incoming().memberUids &&
+          incoming().keys().hasAll(['userId', 'schoolCode', 'memberUids', 'title', 'learningArea', 'strand', 'gradeLevel', 'dueDate', 'assignmentType', 'status', 'description', 'maxScore', 'createdBy', 'submittedCount', 'totalCount', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'schoolCode', 'memberUids', 'title', 'learningArea', 'strand', 'gradeLevel', 'dueDate', 'assignmentType', 'status', 'description', 'maxScore', 'createdBy', 'submittedCount', 'totalCount', 'createdAt', 'updatedAt']) &&
+          isValidAssignment(incoming(), incoming().userId);
+
+        allow update: if isSignedIn() &&
+          isValidSchoolCode(schoolCode) &&
+          isValidId(assignmentId) &&
+          request.auth.uid in existing().memberUids &&
+          isValidSharedDocMeta(incoming(), schoolCode) &&
+          incoming().schoolCode == existing().schoolCode &&
+          incoming().createdAt == existing().createdAt &&
+          isValidAssignment(incoming(), existing().userId) &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'title', 'learningArea', 'strand', 'gradeLevel', 'dueDate', 'assignmentType', 'status', 'description', 'maxScore', 'createdBy', 'submittedCount', 'totalCount', 'updatedAt']);
+
+        allow delete: if isSignedIn() && isValidSchoolCode(schoolCode) && isValidId(assignmentId) &&
+          (isSchoolAdmin(schoolCode) || request.auth.uid in existing().memberUids);
+      }
+
+      // --- SCHOOL-ISOLATED LEARNING RESOURCES ---
+      match /resources/{resourceId} {
+        allow list: if isSignedIn() && request.auth.uid in resource.data.memberUids;
+        allow get: if isSignedIn() && isValidSchoolCode(schoolCode) && isValidId(resourceId) &&
+          request.auth.uid in existing().memberUids;
+
+        allow create: if isSignedIn() &&
+          isValidSchoolCode(schoolCode) &&
+          isValidId(resourceId) &&
+          isParentSchoolMember(schoolCode) &&
+          isValidSharedDocMeta(incoming(), schoolCode) &&
+          request.auth.uid in incoming().memberUids &&
+          incoming().keys().hasAll(['userId', 'schoolCode', 'memberUids', 'title', 'learningArea', 'gradeLevel', 'strand', 'resourceType', 'summary', 'contentBody', 'chapterCount', 'readingTimeMin', 'offlinePinned', 'authorName', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'schoolCode', 'memberUids', 'title', 'learningArea', 'gradeLevel', 'strand', 'resourceType', 'summary', 'contentBody', 'chapterCount', 'readingTimeMin', 'offlinePinned', 'authorName', 'createdAt', 'updatedAt']) &&
+          isValidLearningResource(incoming(), incoming().userId);
+
+        allow update: if isSignedIn() &&
+          isValidSchoolCode(schoolCode) &&
+          isValidId(resourceId) &&
+          request.auth.uid in existing().memberUids &&
+          isValidSharedDocMeta(incoming(), schoolCode) &&
+          incoming().schoolCode == existing().schoolCode &&
+          incoming().createdAt == existing().createdAt &&
+          isValidLearningResource(incoming(), existing().userId) &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'title', 'learningArea', 'gradeLevel', 'strand', 'resourceType', 'summary', 'contentBody', 'chapterCount', 'readingTimeMin', 'offlinePinned', 'authorName', 'updatedAt']);
+
+        allow delete: if isSignedIn() && isValidSchoolCode(schoolCode) && isValidId(resourceId) &&
+          (isSchoolAdmin(schoolCode) || request.auth.uid in existing().memberUids);
+      }
+
+      // --- SCHOOL-ISOLATED ANNOUNCEMENTS ---
+      match /announcements/{announcementId} {
+        allow list: if isSignedIn() && request.auth.uid in resource.data.memberUids;
+        allow get: if isSignedIn() && isValidSchoolCode(schoolCode) && isValidId(announcementId) &&
+          request.auth.uid in existing().memberUids;
+
+        allow create: if isSignedIn() &&
+          isValidSchoolCode(schoolCode) &&
+          isValidId(announcementId) &&
+          isParentSchoolMember(schoolCode) &&
+          isValidSharedDocMeta(incoming(), schoolCode) &&
+          request.auth.uid in incoming().memberUids &&
+          incoming().keys().hasAll(['userId', 'schoolCode', 'memberUids', 'title', 'body', 'category', 'targetAudience', 'authorName', 'pinned', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'schoolCode', 'memberUids', 'title', 'body', 'category', 'targetAudience', 'authorName', 'pinned', 'createdAt', 'updatedAt']) &&
+          isValidAnnouncement(incoming(), incoming().userId);
+
+        allow update: if isSignedIn() &&
+          isValidSchoolCode(schoolCode) &&
+          isValidId(announcementId) &&
+          request.auth.uid in existing().memberUids &&
+          isValidSharedDocMeta(incoming(), schoolCode) &&
+          incoming().schoolCode == existing().schoolCode &&
+          incoming().createdAt == existing().createdAt &&
+          isValidAnnouncement(incoming(), existing().userId) &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'title', 'body', 'category', 'targetAudience', 'authorName', 'pinned', 'updatedAt']);
+
+        allow delete: if isSignedIn() && isValidSchoolCode(schoolCode) && isValidId(announcementId) &&
+          (isSchoolAdmin(schoolCode) || (request.auth.uid in existing().memberUids && existing().userId == request.auth.uid));
+      }
+
+      // --- SCHOOL-ISOLATED DIRECTORY (TEACHERS & PARENTS) ---
+      match /directory/{entryId} {
+        allow list: if isSignedIn() && request.auth.uid in resource.data.memberUids;
+        allow get: if isSignedIn() && isValidSchoolCode(schoolCode) && isValidId(entryId) &&
+          request.auth.uid in existing().memberUids;
+
+        allow create: if isSignedIn() &&
+          isValidSchoolCode(schoolCode) &&
+          isValidId(entryId) &&
+          isParentSchoolMember(schoolCode) &&
+          isValidSharedDocMeta(incoming(), schoolCode) &&
+          request.auth.uid in incoming().memberUids &&
+          incoming().keys().hasAll(['userId', 'schoolCode', 'memberUids', 'entryType', 'fullName', 'roleOrRelation', 'assignment', 'addedBy', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'schoolCode', 'memberUids', 'entryType', 'fullName', 'roleOrRelation', 'assignment', 'contactPhone', 'contactEmail', 'staffCode', 'addedBy', 'createdAt', 'updatedAt']) &&
+          isValidSchoolDirectoryEntry(incoming(), incoming().userId);
+
+        allow update: if isSignedIn() &&
+          isValidSchoolCode(schoolCode) &&
+          isValidId(entryId) &&
+          request.auth.uid in existing().memberUids &&
+          isValidSharedDocMeta(incoming(), schoolCode) &&
+          incoming().schoolCode == existing().schoolCode &&
+          incoming().entryType == existing().entryType &&
+          incoming().createdAt == existing().createdAt &&
+          isValidSchoolDirectoryEntry(incoming(), existing().userId) &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'fullName', 'roleOrRelation', 'assignment', 'contactPhone', 'contactEmail', 'staffCode', 'addedBy', 'updatedAt']);
+
+        allow delete: if isSignedIn() && isValidSchoolCode(schoolCode) && isValidId(entryId) &&
+          (isSchoolAdmin(schoolCode) || (request.auth.uid in existing().memberUids && existing().userId == request.auth.uid));
+      }
+
+      // --- LIVE TEACHER ACTIVITY FEED ---
+      match /activities/{activityId} {
+        allow list: if isSignedIn() && request.auth.uid in resource.data.memberUids;
+        allow get: if isSignedIn() && isValidSchoolCode(schoolCode) && isValidId(activityId) &&
+          request.auth.uid in existing().memberUids;
+
+        allow create: if isSignedIn() &&
+          isValidSchoolCode(schoolCode) &&
+          isValidId(activityId) &&
+          incoming().keys().hasAll(['actorUid', 'actorName', 'actorRole', 'schoolCode', 'actionType', 'summary', 'memberUids', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['actorUid', 'actorName', 'actorRole', 'schoolCode', 'actionType', 'summary', 'targetGrade', 'memberUids', 'createdAt', 'updatedAt']) &&
+          isValidStaffActivity(incoming(), schoolCode) &&
+          incoming().actorUid == request.auth.uid &&
+          request.auth.uid in incoming().memberUids &&
+          isParentSchoolMember(schoolCode);
+
+        allow update: if isSignedIn() &&
+          isValidSchoolCode(schoolCode) &&
+          isValidId(activityId) &&
+          isValidStaffActivity(incoming(), schoolCode) &&
+          incoming().actorUid == existing().actorUid &&
+          incoming().schoolCode == existing().schoolCode &&
+          incoming().createdAt == existing().createdAt &&
+          (
+            (isSchoolAdmin(schoolCode) && incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'updatedAt'])) ||
+            (isPeerJoinMemberAppend() && isParentSchoolMember(schoolCode))
+          );
+
+        allow delete: if isSignedIn() && isValidSchoolCode(schoolCode) && isValidId(activityId) &&
+          (existing().actorUid == request.auth.uid || isSchoolAdmin(schoolCode));
+      }
+
+      // --- STAFFROOM MESSAGE BOARD ---
+      match /messages/{messageId} {
+        allow list: if isSignedIn() && request.auth.uid in resource.data.memberUids;
+        allow get: if isSignedIn() && isValidSchoolCode(schoolCode) && isValidId(messageId) &&
+          request.auth.uid in existing().memberUids;
+
+        allow create: if isSignedIn() &&
+          isValidSchoolCode(schoolCode) &&
+          isValidId(messageId) &&
+          incoming().keys().hasAll(['authorUid', 'authorName', 'authorRole', 'schoolCode', 'topic', 'body', 'pinned', 'memberUids', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['authorUid', 'authorName', 'authorRole', 'schoolCode', 'topic', 'body', 'pinned', 'memberUids', 'createdAt', 'updatedAt']) &&
+          isValidStaffMessage(incoming(), schoolCode) &&
+          incoming().authorUid == request.auth.uid &&
+          request.auth.uid in incoming().memberUids &&
+          isParentSchoolMember(schoolCode);
+
+        allow update: if isSignedIn() &&
+          isValidSchoolCode(schoolCode) &&
+          isValidId(messageId) &&
+          isValidStaffMessage(incoming(), schoolCode) &&
+          incoming().authorUid == existing().authorUid &&
+          incoming().schoolCode == existing().schoolCode &&
+          incoming().createdAt == existing().createdAt &&
+          (
+            // Action 1: Author edits message text, topic, or pin
+            (existing().authorUid == request.auth.uid &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['topic', 'body', 'pinned', 'updatedAt'])) ||
+            // Action 2: Linked staff pins/unpins message
+            (request.auth.uid in existing().memberUids &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['pinned', 'updatedAt'])) ||
+            // Action 3: School admin syncs memberUids (approval/removal)
+            (isSchoolAdmin(schoolCode) &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'updatedAt'])) ||
+            // Action 4: OPEN school peer backfill
+            (isPeerJoinMemberAppend() && isParentSchoolMember(schoolCode))
+          );
+
+        allow delete: if isSignedIn() && isValidSchoolCode(schoolCode) && isValidId(messageId) &&
+          (existing().authorUid == request.auth.uid || isSchoolAdmin(schoolCode));
       }
     }
   }

@@ -8,7 +8,9 @@
         "userId": { "type": "string", "description": "Firebase Auth UID of the workspace owner." },
         "displayName": { "type": "string", "description": "Full display name of the user." },
         "schoolName": { "type": "string", "description": "Name of the Kenyan CBC school." },
-        "schoolCode": { "type": "string", "description": "KNEC/NEMIS institution code." },
+        "schoolCode": { "type": "string", "description": "Active KNEC/NEMIS institution code." },
+        "joinedSchoolCodes": { "type": "array", "items": { "type": "string" }, "description": "Bounded list (max 15) of approved School Codes the user belongs to." },
+        "pendingSchoolCode": { "type": "string", "description": "Optional School Code currently awaiting Principal/Admin approval." },
         "county": { "type": "string", "description": "Kenyan county location." },
         "schoolCategory": {
           "type": "string",
@@ -205,6 +207,134 @@
         "updatedAt": { "type": "string", "format": "date-time", "description": "Must be written with FieldValue.serverTimestamp()." }
       },
       "required": ["userId", "title", "body", "category", "targetAudience", "authorName", "pinned", "createdAt", "updatedAt"]
+    },
+    "SchoolWorkspace": {
+      "title": "SchoolWorkspace",
+      "description": "Shared live school hub keyed by School Code for non-PII staff presence, oversight activity logs, and teacher communication.",
+      "type": "object",
+      "properties": {
+        "schoolCode": { "type": "string", "description": "Uppercase shareable school code (e.g. RV-2041 or MoE/NEMIS code)." },
+        "schoolName": { "type": "string", "description": "Name of the school." },
+        "county": { "type": "string", "description": "Kenyan county location." },
+        "schoolCategory": {
+          "type": "string",
+          "enum": ["COMPREHENSIVE", "SENIOR_SECONDARY"],
+          "description": "School registration tier under the Basic Education Act, 2026."
+        },
+        "joinPolicy": {
+          "type": "string",
+          "enum": ["APPROVAL_REQUIRED", "OPEN"],
+          "description": "Controls whether new joiners require Principal/Admin approval."
+        },
+        "ownerUid": { "type": "string", "description": "UID of the educator who initialized the school workspace." },
+        "memberUids": { "type": "array", "items": { "type": "string" }, "description": "Bounded list (max 60) of approved school member UIDs." },
+        "adminUids": { "type": "array", "items": { "type": "string" }, "description": "Bounded list (max 20) of Principal/Deputy/Admin/ICT Teacher UIDs who can approve join requests." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Must be written with FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Must be written with FieldValue.serverTimestamp()." }
+      },
+      "required": ["schoolCode", "schoolName", "county", "schoolCategory", "joinPolicy", "ownerUid", "memberUids", "adminUids", "createdAt", "updatedAt"]
+    },
+    "SchoolJoinRequest": {
+      "title": "SchoolJoinRequest",
+      "description": "Pending, approved, or declined request from an educator or parent to join an isolated school workspace.",
+      "type": "object",
+      "properties": {
+        "requesterUid": { "type": "string", "description": "UID of the user requesting access." },
+        "schoolCode": { "type": "string", "description": "Target School Code." },
+        "displayName": { "type": "string", "description": "Name of the requester." },
+        "requestedRole": { "type": "string", "description": "Requested 2026 Act role." },
+        "note": { "type": "string", "description": "Optional short note (e.g. subject/class taught)." },
+        "status": {
+          "type": "string",
+          "enum": ["PENDING", "APPROVED", "DECLINED"]
+        },
+        "reviewedBy": { "type": "string", "description": "Optional admin display name who approved or declined." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Must be written with FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Must be written with FieldValue.serverTimestamp()." }
+      },
+      "required": ["requesterUid", "schoolCode", "displayName", "requestedRole", "status", "createdAt", "updatedAt"]
+    },
+    "SchoolMember": {
+      "title": "SchoolMember",
+      "description": "Non-PII staff presence record for a teacher connected to a School Code.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Staff member UID." },
+        "schoolCode": { "type": "string", "description": "Parent School Code." },
+        "displayName": { "type": "string", "description": "Educator display name." },
+        "workspaceRole": { "type": "string", "description": "Primary 2026 Act role." },
+        "secondaryRoles": { "type": "array", "items": { "type": "string" }, "description": "Additional compatible roles." },
+        "lastAction": { "type": "string", "description": "Short description of most recent action." },
+        "lastActiveAt": { "type": "string", "format": "date-time", "description": "Must be written with FieldValue.serverTimestamp()." },
+        "memberUids": { "type": "array", "items": { "type": "string" }, "description": "Denormalized bounded school member UIDs for secure list queries." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Must be written with FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Must be written with FieldValue.serverTimestamp()." }
+      },
+      "required": ["userId", "schoolCode", "displayName", "workspaceRole", "lastAction", "lastActiveAt", "memberUids", "createdAt", "updatedAt"]
+    },
+    "StaffActivity": {
+      "title": "StaffActivity",
+      "description": "Non-PII chronological teacher action event visible to Principal and linked staff for oversight.",
+      "type": "object",
+      "properties": {
+        "actorUid": { "type": "string", "description": "UID of the educator performing the action." },
+        "actorName": { "type": "string", "description": "Display name of the educator." },
+        "actorRole": { "type": "string", "description": "Role badge/label." },
+        "schoolCode": { "type": "string", "description": "Parent School Code." },
+        "actionType": {
+          "type": "string",
+          "enum": ["ASSESSMENT", "ATTENDANCE", "LEARNER", "ASSIGNMENT", "REGISTER", "SMS", "NOTICE", "MESSAGE", "SCHOOL"]
+        },
+        "summary": { "type": "string", "description": "Short non-PII summary of the recorded action." },
+        "targetGrade": { "type": "string", "description": "Optional affected grade level." },
+        "memberUids": { "type": "array", "items": { "type": "string" }, "description": "Denormalized bounded school member UIDs." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Must be written with FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Must be written with FieldValue.serverTimestamp()." }
+      },
+      "required": ["actorUid", "actorName", "actorRole", "schoolCode", "actionType", "summary", "memberUids", "createdAt", "updatedAt"]
+    },
+    "StaffMessage": {
+      "title": "StaffMessage",
+      "description": "Same-school teacher-to-teacher Staffroom Message Board post.",
+      "type": "object",
+      "properties": {
+        "authorUid": { "type": "string", "description": "UID of the posting educator." },
+        "authorName": { "type": "string", "description": "Display name of the author." },
+        "authorRole": { "type": "string", "description": "Author role badge/label." },
+        "schoolCode": { "type": "string", "description": "Parent School Code." },
+        "topic": {
+          "type": "string",
+          "enum": ["GENERAL", "ACADEMICS", "WELFARE", "URGENT"]
+        },
+        "body": { "type": "string", "description": "Message text." },
+        "pinned": { "type": "boolean", "description": "Whether pinned to top of the Staffroom Board." },
+        "memberUids": { "type": "array", "items": { "type": "string" }, "description": "Denormalized bounded school member UIDs." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Must be written with FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Must be written with FieldValue.serverTimestamp()." }
+      },
+      "required": ["authorUid", "authorName", "authorRole", "schoolCode", "topic", "body", "pinned", "memberUids", "createdAt", "updatedAt"]
+    },
+    "SchoolDirectoryEntry": {
+      "title": "SchoolDirectoryEntry",
+      "description": "Teacher or Parent/Guardian added to the school directory by Principal, Deputies, Admin, or ICT Teacher.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Workspace owner UID." },
+        "entryType": {
+          "type": "string",
+          "enum": ["TEACHER", "PARENT"]
+        },
+        "fullName": { "type": "string", "description": "Full name of the teacher or parent." },
+        "roleOrRelation": { "type": "string", "description": "Role label (e.g. Subject Teacher, Class Teacher) or Guardian relation (e.g. Mother, Father, Guardian)." },
+        "assignment": { "type": "string", "description": "Learning area/grade taught for teachers, or linked learner name/grade for parents." },
+        "contactPhone": { "type": "string", "description": "Optional phone number for SMS/calls." },
+        "contactEmail": { "type": "string", "description": "Optional email address (non-Gmail supported)." },
+        "staffCode": { "type": "string", "description": "Optional TSC number or parent reference code." },
+        "addedBy": { "type": "string", "description": "Name of educator who added this record." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Must be written with FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Must be written with FieldValue.serverTimestamp()." }
+      },
+      "required": ["userId", "entryType", "fullName", "roleOrRelation", "assignment", "addedBy", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -235,6 +365,58 @@
     "/users/{userId}/announcements/{announcementId}": {
       "schema": { "$ref": "#/entities/Announcement" },
       "description": "School-wide notices and announcements."
+    },
+    "/users/{userId}/directory/{entryId}": {
+      "schema": { "$ref": "#/entities/SchoolDirectoryEntry" },
+      "description": "Teachers and Parents/Guardians added to the school directory."
+    },
+    "/schools/{schoolCode}": {
+      "schema": { "$ref": "#/entities/SchoolWorkspace" },
+      "description": "Shared live school workspace root keyed by School Code."
+    },
+    "/schools/{schoolCode}/members/{memberUid}": {
+      "schema": { "$ref": "#/entities/SchoolMember" },
+      "description": "Non-PII staff presence and role badges inside the school."
+    },
+    "/schools/{schoolCode}/activities/{activityId}": {
+      "schema": { "$ref": "#/entities/StaffActivity" },
+      "description": "Live teacher activity oversight feed."
+    },
+    "/schools/{schoolCode}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/StaffMessage" },
+      "description": "Teacher-to-teacher Staffroom Message Board."
+    },
+    "/schools/{schoolCode}/joinRequests/{requesterUid}": {
+      "schema": { "$ref": "#/entities/SchoolJoinRequest" },
+      "description": "Approval-gated requests to join an isolated school workspace."
+    },
+    "/schools/{schoolCode}/students/{studentId}": {
+      "schema": { "$ref": "#/entities/Student" },
+      "description": "School-isolated learners enrolled under this School Code."
+    },
+    "/schools/{schoolCode}/assessments/{assessmentId}": {
+      "schema": { "$ref": "#/entities/CbcAssessment" },
+      "description": "School-isolated CBC competency assessments."
+    },
+    "/schools/{schoolCode}/attendance/{attendanceId}": {
+      "schema": { "$ref": "#/entities/AttendanceRecord" },
+      "description": "School-isolated daily digital register records."
+    },
+    "/schools/{schoolCode}/assignments/{assignmentId}": {
+      "schema": { "$ref": "#/entities/Assignment" },
+      "description": "School-isolated assignments and practical tasks."
+    },
+    "/schools/{schoolCode}/resources/{resourceId}": {
+      "schema": { "$ref": "#/entities/LearningResource" },
+      "description": "School-isolated digital textbooks and offline resources."
+    },
+    "/schools/{schoolCode}/announcements/{announcementId}": {
+      "schema": { "$ref": "#/entities/Announcement" },
+      "description": "School-isolated notices and announcements."
+    },
+    "/schools/{schoolCode}/directory/{entryId}": {
+      "schema": { "$ref": "#/entities/SchoolDirectoryEntry" },
+      "description": "School-isolated teachers and parents/guardians directory."
     }
   }
 }

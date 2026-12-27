@@ -365,6 +365,8 @@ data class UserProfile(
     val displayName: String = "",
     val schoolName: String = "Rift Valley Comprehensive School",
     val schoolCode: String = "RV-2041",
+    val joinedSchoolCodes: List<String> = emptyList(),
+    val pendingSchoolCode: String = "",
     val county: String = "Nakuru",
     val schoolCategory: String = SchoolCategory.COMPREHENSIVE.name,
     val contactPhone: String = "",
@@ -378,6 +380,8 @@ data class UserProfile(
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 ) {
+    val allJoinedSchoolCodes: List<String>
+        get() = (joinedSchoolCodes + listOfNotNull(schoolCode.takeIf { it.isNotBlank() })).distinct()
     val roleEnum: WorkspaceRole get() = WorkspaceRole.fromRaw(workspaceRole)
     val secondaryRoleEnums: List<WorkspaceRole>
         get() {
@@ -533,3 +537,165 @@ data class SyncMetadata(
     val isFromCache: Boolean = false,
     val pendingCount: Int = 0
 )
+
+enum class DirectoryEntryType(val label: String) {
+    TEACHER("Teacher"),
+    PARENT("Parent / Guardian");
+
+    companion object {
+        fun fromRaw(raw: String?): DirectoryEntryType =
+            entries.firstOrNull { it.name == raw } ?: TEACHER
+    }
+}
+
+enum class StaffActionType(val label: String) {
+    ASSESSMENT("Assessments"),
+    ATTENDANCE("Attendance"),
+    LEARNER("Learners"),
+    ASSIGNMENT("Tasks"),
+    REGISTER("Register"),
+    SMS("Parent SMS"),
+    NOTICE("Notices"),
+    MESSAGE("Messages"),
+    SCHOOL("School");
+
+    companion object {
+        fun fromRaw(raw: String?): StaffActionType =
+            entries.firstOrNull { it.name == raw } ?: SCHOOL
+    }
+}
+
+enum class StaffMessageTopic(val label: String) {
+    GENERAL("General"),
+    ACADEMICS("Academics"),
+    WELFARE("Welfare"),
+    URGENT("Urgent");
+
+    companion object {
+        fun fromRaw(raw: String?): StaffMessageTopic =
+            entries.firstOrNull { it.name == raw } ?: GENERAL
+    }
+}
+
+enum class JoinRequestStatus(val label: String) {
+    PENDING("Pending"),
+    APPROVED("Approved"),
+    DECLINED("Declined");
+
+    companion object {
+        fun fromRaw(raw: String?): JoinRequestStatus =
+            entries.firstOrNull { it.name == raw } ?: PENDING
+    }
+}
+
+@Keep
+@IgnoreExtraProperties
+data class SchoolWorkspace(
+    @DocumentId val id: String = "",
+    val schoolCode: String = "",
+    val schoolName: String = "",
+    val county: String = "",
+    val schoolCategory: String = SchoolCategory.COMPREHENSIVE.name,
+    val joinPolicy: String = "APPROVAL_REQUIRED",
+    val ownerUid: String = "",
+    val memberUids: List<String> = emptyList(),
+    val adminUids: List<String> = emptyList(),
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+) {
+    val categoryEnum: SchoolCategory get() = SchoolCategory.fromRaw(schoolCategory)
+    fun isAdmin(uid: String): Boolean = uid == ownerUid || uid in adminUids
+    fun isMember(uid: String): Boolean = uid in memberUids
+}
+
+@Keep
+@IgnoreExtraProperties
+data class SchoolJoinRequest(
+    @DocumentId val id: String = "",
+    val requesterUid: String = "",
+    val schoolCode: String = "",
+    val displayName: String = "",
+    val requestedRole: String = WorkspaceRole.TEACHER.name,
+    val note: String = "",
+    val status: String = JoinRequestStatus.PENDING.name,
+    val reviewedBy: String = "",
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+) {
+    val roleEnum: WorkspaceRole get() = WorkspaceRole.fromRaw(requestedRole)
+    val statusEnum: JoinRequestStatus get() = JoinRequestStatus.fromRaw(status)
+}
+
+@Keep
+@IgnoreExtraProperties
+data class SchoolMember(
+    @DocumentId val id: String = "",
+    val userId: String = "",
+    val schoolCode: String = "",
+    val displayName: String = "",
+    val workspaceRole: String = WorkspaceRole.TEACHER.name,
+    val secondaryRoles: List<String> = emptyList(),
+    val lastAction: String = "",
+    @ServerTimestamp val lastActiveAt: Timestamp? = null,
+    val memberUids: List<String> = emptyList(),
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+) {
+    val roleEnum: WorkspaceRole get() = WorkspaceRole.fromRaw(workspaceRole)
+}
+
+@Keep
+@IgnoreExtraProperties
+data class StaffActivity(
+    @DocumentId val id: String = "",
+    val actorUid: String = "",
+    val actorName: String = "",
+    val actorRole: String = "",
+    val schoolCode: String = "",
+    val actionType: String = StaffActionType.SCHOOL.name,
+    val summary: String = "",
+    val targetGrade: String = "",
+    val memberUids: List<String> = emptyList(),
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+) {
+    val typeEnum: StaffActionType get() = StaffActionType.fromRaw(actionType)
+}
+
+@Keep
+@IgnoreExtraProperties
+data class StaffMessage(
+    @DocumentId val id: String = "",
+    val authorUid: String = "",
+    val authorName: String = "",
+    val authorRole: String = "",
+    val schoolCode: String = "",
+    val topic: String = StaffMessageTopic.GENERAL.name,
+    val body: String = "",
+    val pinned: Boolean = false,
+    val memberUids: List<String> = emptyList(),
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+) {
+    val topicEnum: StaffMessageTopic get() = StaffMessageTopic.fromRaw(topic)
+}
+
+@Keep
+@IgnoreExtraProperties
+data class SchoolDirectoryEntry(
+    @DocumentId val id: String = "",
+    val userId: String = "",
+    val entryType: String = DirectoryEntryType.TEACHER.name,
+    val fullName: String = "",
+    val roleOrRelation: String = "",
+    val assignment: String = "",
+    val contactPhone: String = "",
+    val contactEmail: String = "",
+    val staffCode: String = "",
+    val addedBy: String = "",
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+) {
+    val typeEnum: DirectoryEntryType get() = DirectoryEntryType.fromRaw(entryType)
+}
+

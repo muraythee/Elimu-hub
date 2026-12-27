@@ -84,6 +84,23 @@ class RuralPreferences(context: Context) {
         get() = prefs.getString(KEY_COLOR_PALETTE, "SAVANNAH") ?: "SAVANNAH"
         set(value) = prefs.edit().putString(KEY_COLOR_PALETTE, value).apply()
 
+    fun getSentSmsKeys(term: String, year: String): Set<String> =
+        prefs.getStringSet("${KEY_SENT_SMS}_${term}_$year", emptySet())?.toSet() ?: emptySet()
+
+    fun markSmsSent(studentId: String, term: String, year: String) {
+        val k = "${KEY_SENT_SMS}_${term}_$year"
+        val current = (prefs.getStringSet(k, emptySet()) ?: emptySet()).toMutableSet()
+        current.add(studentId)
+        prefs.edit().putStringSet(k, current).apply()
+    }
+
+    fun clearSmsSent(studentId: String, term: String, year: String) {
+        val k = "${KEY_SENT_SMS}_${term}_$year"
+        val current = (prefs.getStringSet(k, emptySet()) ?: emptySet()).toMutableSet()
+        current.remove(studentId)
+        prefs.edit().putStringSet(k, current).apply()
+    }
+
     companion object {
         private const val PREFS_NAME = "elimuhub_rural_prefs"
         private const val KEY_DATA_SAVER = "data_saver_enabled"
@@ -91,5 +108,7 @@ class RuralPreferences(context: Context) {
         private const val KEY_LAST_SYNC = "last_synced_epoch_ms"
         private const val KEY_THEME_MODE = "theme_mode"
         private const val KEY_COLOR_PALETTE = "color_palette"
+        private const val KEY_SENT_SMS = "sent_sms_students"
     }
 }
+
