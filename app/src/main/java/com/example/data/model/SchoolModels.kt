@@ -699,3 +699,30 @@ data class SchoolDirectoryEntry(
     val typeEnum: DirectoryEntryType get() = DirectoryEntryType.fromRaw(entryType)
 }
 
+object SchoolIdentity {
+    fun normalizeSchoolNameDisplay(raw: String): String =
+        raw.trim().replace(Regex("\\s+"), " ").take(120)
+
+    fun normalizeSchoolNameKey(raw: String): String =
+        normalizeSchoolNameDisplay(raw).lowercase()
+
+    fun generateSchoolHandleSlug(schoolName: String): String {
+        val cleaned = normalizeSchoolNameKey(schoolName)
+            .replace(Regex("[^a-z0-9]"), "")
+            .take(28)
+        return cleaned.ifBlank { "school" }
+    }
+
+    fun generateUserHandle(displayName: String, schoolName: String): String {
+        val firstToken = displayName.trim()
+            .lowercase()
+            .split(Regex("\\s+"))
+            .firstOrNull { it.isNotBlank() }
+            ?.replace(Regex("[^a-z0-9._-]"), "")
+            ?.take(20)
+            .orEmpty()
+            .ifBlank { "member" }
+        val slug = generateSchoolHandleSlug(schoolName)
+        return "$firstToken@$slug"
+    }
+}

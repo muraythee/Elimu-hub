@@ -146,6 +146,8 @@ class MainActivity : ComponentActivity() {
             val ruralPrefs = remember { RuralPreferences(applicationContext) }
             var themeMode by remember { mutableStateOf(ThemeMode.fromRaw(ruralPrefs.themeMode)) }
             var colorPalette by remember { mutableStateOf(ColorPalettePreset.fromRaw(ruralPrefs.colorPalette)) }
+            var rainbowAutoShift by remember { mutableStateOf(ruralPrefs.rainbowAutoShift) }
+            var rainbowHue by remember { mutableStateOf(ruralPrefs.rainbowHue) }
 
             val handleThemeMode: (ThemeMode) -> Unit = { mode ->
                 themeMode = mode
@@ -155,16 +157,31 @@ class MainActivity : ComponentActivity() {
                 colorPalette = palette
                 ruralPrefs.colorPalette = palette.name
             }
+            val handleRainbowAutoShift: (Boolean) -> Unit = { auto ->
+                rainbowAutoShift = auto
+                ruralPrefs.rainbowAutoShift = auto
+            }
+            val handleRainbowHue: (Float) -> Unit = { hue ->
+                rainbowHue = hue
+                ruralPrefs.rainbowHue = hue
+            }
 
             ElimuHubTheme(
                 themeMode = themeMode,
-                colorPalette = colorPalette
+                colorPalette = colorPalette,
+                rainbowAutoShift = rainbowAutoShift,
+                rainbowHue = rainbowHue
             ) {
                 AppRoot(
+                    ruralPrefs = ruralPrefs,
                     themeMode = themeMode,
                     colorPalette = colorPalette,
+                    rainbowAutoShift = rainbowAutoShift,
+                    rainbowHue = rainbowHue,
                     onSelectThemeMode = handleThemeMode,
-                    onSelectPalette = handleColorPalette
+                    onSelectPalette = handleColorPalette,
+                    onToggleRainbowAutoShift = handleRainbowAutoShift,
+                    onRainbowHueChange = handleRainbowHue
                 )
             }
         }
@@ -173,12 +190,18 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun AppRoot(
+    ruralPrefs: RuralPreferences,
     themeMode: ThemeMode,
     colorPalette: ColorPalettePreset,
+    rainbowAutoShift: Boolean,
+    rainbowHue: Float,
     onSelectThemeMode: (ThemeMode) -> Unit,
-    onSelectPalette: (ColorPalettePreset) -> Unit
+    onSelectPalette: (ColorPalettePreset) -> Unit,
+    onToggleRainbowAutoShift: (Boolean) -> Unit,
+    onRainbowHueChange: (Float) -> Unit
 ) {
     var currentUser by remember { mutableStateOf(Firebase.auth.currentUser) }
+    var showLoginAppearance by remember { mutableStateOf(false) }
     DisposableEffect(Unit) {
         val listener = FirebaseAuth.AuthStateListener { auth ->
             currentUser = auth.currentUser
@@ -189,16 +212,42 @@ private fun AppRoot(
 
     val user = currentUser
     if (user == null) {
-        AuthScreen(onAuthSuccess = { currentUser = Firebase.auth.currentUser })
+        AuthScreen(
+            initialSchoolName = ruralPrefs.lastSchoolName,
+            initialContactHint = ruralPrefs.lastContactHint,
+            onSaveSchoolName = { ruralPrefs.lastSchoolName = it },
+            onSaveContactHint = { ruralPrefs.lastContactHint = it },
+            onOpenAppearance = { showLoginAppearance = true },
+            onAuthSuccess = { currentUser = Firebase.auth.currentUser }
+        )
+        if (showLoginAppearance) {
+            AppearanceBottomSheet(
+                themeMode = themeMode,
+                colorPalette = colorPalette,
+                onSelectThemeMode = onSelectThemeMode,
+                onSelectPalette = onSelectPalette,
+                rainbowAutoShift = rainbowAutoShift,
+                rainbowHue = rainbowHue,
+                onToggleRainbowAutoShift = onToggleRainbowAutoShift,
+                onRainbowHueChange = onRainbowHueChange,
+                onDismiss = { showLoginAppearance = false }
+            )
+        }
     } else {
         key(user.uid) {
             AuthenticatedSchoolShell(
                 currentUserId = user.uid,
                 defaultUserName = user.displayName ?: user.email?.substringBefore("@") ?: "Educator",
+                initialSchoolName = ruralPrefs.lastSchoolName,
+                initialContactHint = ruralPrefs.lastContactHint,
                 themeMode = themeMode,
                 colorPalette = colorPalette,
+                rainbowAutoShift = rainbowAutoShift,
+                rainbowHue = rainbowHue,
                 onSelectThemeMode = onSelectThemeMode,
-                onSelectPalette = onSelectPalette
+                onSelectPalette = onSelectPalette,
+                onToggleRainbowAutoShift = onToggleRainbowAutoShift,
+                onRainbowHueChange = onRainbowHueChange
             )
         }
     }
@@ -208,10 +257,16 @@ private fun AppRoot(
 private fun AuthenticatedSchoolShell(
     currentUserId: String,
     defaultUserName: String,
+    initialSchoolName: String,
+    initialContactHint: String,
     themeMode: ThemeMode,
     colorPalette: ColorPalettePreset,
+    rainbowAutoShift: Boolean,
+    rainbowHue: Float,
     onSelectThemeMode: (ThemeMode) -> Unit,
-    onSelectPalette: (ColorPalettePreset) -> Unit
+    onSelectPalette: (ColorPalettePreset) -> Unit,
+    onToggleRainbowAutoShift: (Boolean) -> Unit,
+    onRainbowHueChange: (Float) -> Unit
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -307,6 +362,8 @@ private fun AuthenticatedSchoolShell(
             if (profile == null) {
                 OnboardingScreen(
                     initialDisplayName = defaultUserName,
+                    initialSchoolName = initialSchoolName,
+                    initialContactHint = initialContactHint,
                     isBusy = isBusy,
                     onComplete = { name, school, county, category, phone, email, role, secondaryRoles, term, preload ->
                         vm.completeOnboarding(name, school, county, category, phone, email, role, secondaryRoles, term, preload)
@@ -497,8 +554,12 @@ private fun AuthenticatedSchoolShell(
                                             pinnedBooksCount = resources.count { it.offlinePinned },
                                             themeMode = themeMode,
                                             colorPalette = colorPalette,
+                                            rainbowAutoShift = rainbowAutoShift,
+                                            rainbowHue = rainbowHue,
                                             onSelectThemeMode = onSelectThemeMode,
                                             onSelectPalette = onSelectPalette,
+                                            onToggleRainbowAutoShift = onToggleRainbowAutoShift,
+                                            onRainbowHueChange = onRainbowHueChange,
                                             onBack = { overlay = OverlayRoute.None },
                                             onSyncNow = { vm.syncNow() },
                                             onToggleDataSaver = { vm.setDataSaver(it) },
@@ -622,6 +683,10 @@ private fun AuthenticatedSchoolShell(
                             colorPalette = colorPalette,
                             onSelectThemeMode = onSelectThemeMode,
                             onSelectPalette = onSelectPalette,
+                            rainbowAutoShift = rainbowAutoShift,
+                            rainbowHue = rainbowHue,
+                            onToggleRainbowAutoShift = onToggleRainbowAutoShift,
+                            onRainbowHueChange = onRainbowHueChange,
                             onDismiss = { showAppearanceSheet = false }
                         )
                     }

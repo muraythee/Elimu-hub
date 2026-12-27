@@ -64,11 +64,14 @@ import androidx.compose.ui.unit.dp
 import com.example.data.cbc.CbcCurriculum
 import com.example.data.model.RoleCategory
 import com.example.data.model.SchoolCategory
+import com.example.data.model.SchoolIdentity
 import com.example.data.model.WorkspaceRole
 
 @Composable
 fun OnboardingScreen(
     initialDisplayName: String,
+    initialSchoolName: String = "",
+    initialContactHint: String = "",
     isBusy: Boolean,
     onComplete: (
         displayName: String,
@@ -83,13 +86,34 @@ fun OnboardingScreen(
         preloadSample: Boolean
     ) -> Unit
 ) {
+    val cleanInitialSchool = remember(initialSchoolName) {
+        SchoolIdentity.normalizeSchoolNameDisplay(initialSchoolName)
+    }
     var displayName by remember { mutableStateOf(initialDisplayName.ifBlank { "Mwalimu Wanjiku" }) }
     var schoolCategory by remember { mutableStateOf(SchoolCategory.COMPREHENSIVE) }
-    var schoolName by remember { mutableStateOf("Rift Valley Comprehensive School") }
-    var schoolNameEdited by remember { mutableStateOf(false) }
+    var schoolName by remember {
+        mutableStateOf(cleanInitialSchool.ifBlank { "Rift Valley Comprehensive School" })
+    }
+    var schoolNameEdited by remember { mutableStateOf(cleanInitialSchool.isNotBlank()) }
     var selectedCounty by remember { mutableStateOf("Nakuru") }
-    var contactPhone by remember { mutableStateOf("+254 7") }
-    var contactEmail by remember { mutableStateOf("") }
+    var contactPhone by remember {
+        mutableStateOf(
+            if (initialContactHint.isNotBlank() && !initialContactHint.contains("@")) {
+                initialContactHint.trim().take(40)
+            } else {
+                "+254 7"
+            }
+        )
+    }
+    var contactEmail by remember {
+        mutableStateOf(
+            if (initialContactHint.contains("@")) {
+                initialContactHint.trim().take(120)
+            } else {
+                ""
+            }
+        )
+    }
     var activeCategory by remember { mutableStateOf(RoleCategory.EXECUTIVE) }
     var selectedRole by remember { mutableStateOf(WorkspaceRole.PRINCIPAL) }
     var selectedSecondaryRoles by remember { mutableStateOf<List<WorkspaceRole>>(emptyList()) }
@@ -269,6 +293,15 @@ fun OnboardingScreen(
                     .fillMaxWidth()
                     .testTag("onboarding_school_input"),
                 shape = RoundedCornerShape(14.dp)
+            )
+            val handlePreview = remember(displayName, schoolName) {
+                SchoolIdentity.generateUserHandle(displayName, schoolName)
+            }
+            Text(
+                text = "Auto in-app handle: $handlePreview (case-insensitive; not an external email inbox)",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(start = 4.dp)
             )
 
             // Contact Phone & Non-Gmail Email

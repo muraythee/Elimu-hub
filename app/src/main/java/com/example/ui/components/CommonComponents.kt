@@ -45,7 +45,10 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
@@ -55,6 +58,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
@@ -389,9 +393,25 @@ fun ThemeControlsCard(
     colorPalette: ColorPalettePreset,
     onSelectThemeMode: (ThemeMode) -> Unit,
     onSelectPalette: (ColorPalettePreset) -> Unit,
+    rainbowAutoShift: Boolean = true,
+    rainbowHue: Float = 200f,
+    onToggleRainbowAutoShift: (Boolean) -> Unit = {},
+    onRainbowHueChange: (Float) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val isDark = LocalIsDarkTheme.current
+    val rainbowBrush = Brush.sweepGradient(
+        colors = listOf(
+            Color(0xFFEF4444),
+            Color(0xFFF59E0B),
+            Color(0xFF10B981),
+            Color(0xFF06B6D4),
+            Color(0xFF3B82F6),
+            Color(0xFF8B5CF6),
+            Color(0xFFEC4899),
+            Color(0xFFEF4444)
+        )
+    )
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(16.dp)
@@ -451,18 +471,26 @@ fun ThemeControlsCard(
                             .padding(vertical = 4.dp, horizontal = 2.dp)
                             .testTag("palette_${preset.name.lowercase()}")
                     ) {
-                        Box(
-                            modifier = Modifier
+                        val boxMod = if (preset == ColorPalettePreset.RAINBOW) {
+                            Modifier
                                 .size(48.dp)
                                 .clip(CircleShape)
-                                .background(swatch),
+                                .background(rainbowBrush)
+                        } else {
+                            Modifier
+                                .size(48.dp)
+                                .clip(CircleShape)
+                                .background(swatch)
+                        }
+                        Box(
+                            modifier = boxMod,
                             contentAlignment = Alignment.Center
                         ) {
                             if (selected) {
                                 Icon(
                                     imageVector = Icons.Rounded.Check,
                                     contentDescription = "${preset.label} selected",
-                                    tint = if (isDark) Color(0xFF0A0A0A) else Color.White,
+                                    tint = if (isDark && preset != ColorPalettePreset.RAINBOW) Color(0xFF0A0A0A) else Color.White,
                                     modifier = Modifier.size(22.dp)
                                 )
                             }
@@ -479,6 +507,78 @@ fun ThemeControlsCard(
                 }
             }
         }
+
+        if (colorPalette == ColorPalettePreset.RAINBOW) {
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = MaterialTheme.colorScheme.surfaceVariant,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                "Shift rainbow automatically",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                if (rainbowAutoShift) "Gently glides across the full spectrum"
+                                else "Paused — pick your favorite color below",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Switch(
+                            checked = rainbowAutoShift,
+                            onCheckedChange = onToggleRainbowAutoShift,
+                            modifier = Modifier.testTag("rainbow_auto_shift_switch")
+                        )
+                    }
+                    if (!rainbowAutoShift) {
+                        val spectrumBrush = Brush.horizontalGradient(
+                            colors = listOf(
+                                Color(0xFFEF4444),
+                                Color(0xFFF59E0B),
+                                Color(0xFF22C55E),
+                                Color(0xFF06B6D4),
+                                Color(0xFF3B82F6),
+                                Color(0xFF8B5CF6),
+                                Color(0xFFEC4899),
+                                Color(0xFFEF4444)
+                            )
+                        )
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(10.dp)
+                                .clip(RoundedCornerShape(5.dp))
+                                .background(spectrumBrush)
+                        )
+                        Slider(
+                            value = rainbowHue,
+                            onValueChange = onRainbowHueChange,
+                            valueRange = 0f..360f,
+                            colors = SliderDefaults.colors(
+                                thumbColor = MaterialTheme.colorScheme.primary,
+                                activeTrackColor = Color.Transparent,
+                                inactiveTrackColor = Color.Transparent
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("rainbow_hue_slider")
+                        )
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -489,6 +589,10 @@ fun AppearanceBottomSheet(
     colorPalette: ColorPalettePreset,
     onSelectThemeMode: (ThemeMode) -> Unit,
     onSelectPalette: (ColorPalettePreset) -> Unit,
+    rainbowAutoShift: Boolean = true,
+    rainbowHue: Float = 200f,
+    onToggleRainbowAutoShift: (Boolean) -> Unit = {},
+    onRainbowHueChange: (Float) -> Unit = {},
     onDismiss: () -> Unit
 ) {
     ModalBottomSheet(onDismissRequest = onDismiss) {
@@ -501,7 +605,7 @@ fun AppearanceBottomSheet(
             Column {
                 Text("Appearance & Colors", style = MaterialTheme.typography.headlineSmall)
                 Text(
-                    "Personalize Light, Night, or System theme and accent colors.",
+                    "Follows your device theme first. Pick Rainbow to shift colors smoothly.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -510,7 +614,11 @@ fun AppearanceBottomSheet(
                 themeMode = themeMode,
                 colorPalette = colorPalette,
                 onSelectThemeMode = onSelectThemeMode,
-                onSelectPalette = onSelectPalette
+                onSelectPalette = onSelectPalette,
+                rainbowAutoShift = rainbowAutoShift,
+                rainbowHue = rainbowHue,
+                onToggleRainbowAutoShift = onToggleRainbowAutoShift,
+                onRainbowHueChange = onRainbowHueChange
             )
         }
     }

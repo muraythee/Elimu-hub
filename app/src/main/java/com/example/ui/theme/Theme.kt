@@ -2,6 +2,12 @@ package com.example.ui.theme
 
 import android.app.Activity
 import android.os.Build
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
@@ -15,6 +21,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
@@ -37,20 +44,22 @@ enum class ColorPalettePreset(
     val swatchLight: Color,
     val swatchDark: Color
 ) {
-    SAVANNAH("Savannah", SavannahTeal, DarkTealPrimary),
-    OCEAN("Victoria", Color(0xFF155E75), Color(0xFF67E8F9)),
-    TERRACOTTA("Rift", Terracotta, DarkTerracottaTertiary),
+    DYNAMIC("System", Color(0xFF475569), Color(0xFFCBD5E1)),
+    RAINBOW("Rainbow", Color(0xFF7C3AED), Color(0xFFC4B5FD)),
     INDIGO("Highland", Color(0xFF3730A3), Color(0xFFA5B4FC)),
+    TERRACOTTA("Rift", Terracotta, DarkTerracottaTertiary),
+    OCEAN("Victoria", Color(0xFF155E75), Color(0xFF67E8F9)),
     EMERALD("Mt. Kenya", Color(0xFF166534), Color(0xFF86EFAC)),
-    DYNAMIC("System You", Color(0xFF475569), Color(0xFFCBD5E1));
+    SAVANNAH("Savannah", SavannahTeal, DarkTealPrimary);
 
     companion object {
         fun fromRaw(raw: String?): ColorPalettePreset =
-            entries.firstOrNull { it.name == raw } ?: SAVANNAH
+            entries.firstOrNull { it.name == raw } ?: DYNAMIC
     }
 }
 
 val LocalIsDarkTheme = compositionLocalOf { false }
+val LocalRainbowHue = compositionLocalOf<Float?> { null }
 
 // 1. Savannah Teal (Default signature palette)
 private val SavannahLight = lightColorScheme(
@@ -276,12 +285,69 @@ val ElimuShapes = Shapes(
     extraLarge = RoundedCornerShape(30.dp)
 )
 
+private fun wrapHue(h: Float): Float = ((h % 360f) + 360f) % 360f
+
+private fun buildRainbowColorScheme(hue: Float, darkTheme: Boolean): ColorScheme {
+    val h1 = wrapHue(hue)
+    val h2 = wrapHue(hue + 38f)
+    val h3 = wrapHue(hue + 145f)
+    return if (darkTheme) {
+        darkColorScheme(
+            primary = Color.hsl(h1, 0.72f, 0.72f),
+            onPrimary = Color.hsl(h1, 0.55f, 0.12f),
+            primaryContainer = Color.hsl(h1, 0.45f, 0.24f),
+            onPrimaryContainer = Color.hsl(h1, 0.80f, 0.90f),
+            secondary = Color.hsl(h2, 0.65f, 0.72f),
+            onSecondary = Color.hsl(h2, 0.55f, 0.14f),
+            secondaryContainer = Color.hsl(h2, 0.40f, 0.22f),
+            onSecondaryContainer = Color.hsl(h2, 0.75f, 0.90f),
+            tertiary = Color.hsl(h3, 0.62f, 0.70f),
+            onTertiary = Color.hsl(h3, 0.50f, 0.14f),
+            tertiaryContainer = Color.hsl(h3, 0.38f, 0.24f),
+            onTertiaryContainer = Color.hsl(h3, 0.70f, 0.90f),
+            background = Color.hsl(h1, 0.18f, 0.07f),
+            onBackground = Color(0xFFF1F3F5),
+            surface = Color.hsl(h1, 0.18f, 0.10f),
+            onSurface = Color(0xFFF1F3F5),
+            surfaceVariant = Color.hsl(h1, 0.18f, 0.16f),
+            onSurfaceVariant = Color(0xFFC2C8D1),
+            outline = Color.hsl(h1, 0.16f, 0.28f),
+            outlineVariant = Color.hsl(h1, 0.14f, 0.20f)
+        )
+    } else {
+        lightColorScheme(
+            primary = Color.hsl(h1, 0.72f, 0.34f),
+            onPrimary = Color.White,
+            primaryContainer = Color.hsl(h1, 0.70f, 0.92f),
+            onPrimaryContainer = Color.hsl(h1, 0.70f, 0.16f),
+            secondary = Color.hsl(h2, 0.68f, 0.38f),
+            onSecondary = Color.White,
+            secondaryContainer = Color.hsl(h2, 0.65f, 0.92f),
+            onSecondaryContainer = Color.hsl(h2, 0.65f, 0.18f),
+            tertiary = Color.hsl(h3, 0.60f, 0.36f),
+            onTertiary = Color.White,
+            tertiaryContainer = Color.hsl(h3, 0.55f, 0.92f),
+            onTertiaryContainer = Color.hsl(h3, 0.60f, 0.16f),
+            background = Color.hsl(h1, 0.22f, 0.975f),
+            onBackground = Color(0xFF171A21),
+            surface = Color.White,
+            onSurface = Color(0xFF171A21),
+            surfaceVariant = Color.hsl(h1, 0.22f, 0.93f),
+            onSurfaceVariant = Color(0xFF4D5462),
+            outline = Color.hsl(h1, 0.16f, 0.78f),
+            outlineVariant = Color.hsl(h1, 0.16f, 0.88f)
+        )
+    }
+}
+
 private fun resolveColorScheme(
     preset: ColorPalettePreset,
     darkTheme: Boolean,
-    dynamicScheme: ColorScheme?
+    dynamicScheme: ColorScheme?,
+    rainbowHue: Float
 ): ColorScheme = when (preset) {
-    ColorPalettePreset.DYNAMIC -> dynamicScheme ?: if (darkTheme) SavannahDark else SavannahLight
+    ColorPalettePreset.DYNAMIC -> dynamicScheme ?: if (darkTheme) IndigoDark else IndigoLight
+    ColorPalettePreset.RAINBOW -> buildRainbowColorScheme(rainbowHue, darkTheme)
     ColorPalettePreset.SAVANNAH -> if (darkTheme) SavannahDark else SavannahLight
     ColorPalettePreset.OCEAN -> if (darkTheme) OceanDark else OceanLight
     ColorPalettePreset.TERRACOTTA -> if (darkTheme) TerracottaDark else TerracottaLight
@@ -292,7 +358,9 @@ private fun resolveColorScheme(
 @Composable
 fun ElimuHubTheme(
     themeMode: ThemeMode = ThemeMode.SYSTEM,
-    colorPalette: ColorPalettePreset = ColorPalettePreset.SAVANNAH,
+    colorPalette: ColorPalettePreset = ColorPalettePreset.DYNAMIC,
+    rainbowAutoShift: Boolean = true,
+    rainbowHue: Float = 200f,
     content: @Composable () -> Unit
 ) {
     val systemDark = isSystemInDarkTheme()
@@ -307,7 +375,23 @@ fun ElimuHubTheme(
         if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
     } else null
 
-    val colorScheme = resolveColorScheme(colorPalette, darkTheme, dynamicScheme)
+    val effectiveHue = if (colorPalette == ColorPalettePreset.RAINBOW && rainbowAutoShift) {
+        val transition = rememberInfiniteTransition(label = "rainbow_hue_shift")
+        val animated by transition.animateFloat(
+            initialValue = rainbowHue,
+            targetValue = rainbowHue + 360f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 16000, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "rainbow_hue"
+        )
+        wrapHue(animated)
+    } else {
+        wrapHue(rainbowHue)
+    }
+
+    val colorScheme = resolveColorScheme(colorPalette, darkTheme, dynamicScheme, effectiveHue)
 
     val view = LocalView.current
     if (!view.isInEditMode) {
@@ -321,7 +405,10 @@ fun ElimuHubTheme(
         }
     }
 
-    CompositionLocalProvider(LocalIsDarkTheme provides darkTheme) {
+    CompositionLocalProvider(
+        LocalIsDarkTheme provides darkTheme,
+        LocalRainbowHue provides if (colorPalette == ColorPalettePreset.RAINBOW) effectiveHue else null
+    ) {
         MaterialTheme(
             colorScheme = colorScheme,
             typography = ElimuTypography,

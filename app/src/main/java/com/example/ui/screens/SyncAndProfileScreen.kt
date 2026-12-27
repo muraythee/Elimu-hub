@@ -84,6 +84,7 @@ import com.example.data.model.DirectoryEntryType
 import com.example.data.model.RoleCategory
 import com.example.data.model.SchoolCategory
 import com.example.data.model.SchoolDirectoryEntry
+import com.example.data.model.SchoolIdentity
 import com.example.data.model.SchoolWorkspace
 import com.example.data.model.Student
 import com.example.data.model.SyncMetadata
@@ -126,8 +127,12 @@ fun SyncAndProfileScreen(
     pinnedBooksCount: Int,
     themeMode: ThemeMode,
     colorPalette: ColorPalettePreset,
+    rainbowAutoShift: Boolean = true,
+    rainbowHue: Float = 200f,
     onSelectThemeMode: (ThemeMode) -> Unit,
     onSelectPalette: (ColorPalettePreset) -> Unit,
+    onToggleRainbowAutoShift: (Boolean) -> Unit = {},
+    onRainbowHueChange: (Float) -> Unit = {},
     onBack: () -> Unit,
     onSyncNow: () -> Unit,
     onToggleDataSaver: (Boolean) -> Unit,
@@ -274,7 +279,11 @@ fun SyncAndProfileScreen(
                                 themeMode = themeMode,
                                 colorPalette = colorPalette,
                                 onSelectThemeMode = onSelectThemeMode,
-                                onSelectPalette = onSelectPalette
+                                onSelectPalette = onSelectPalette,
+                                rainbowAutoShift = rainbowAutoShift,
+                                rainbowHue = rainbowHue,
+                                onToggleRainbowAutoShift = onToggleRainbowAutoShift,
+                                onRainbowHueChange = onRainbowHueChange
                             )
                         }
                     }
@@ -419,6 +428,14 @@ fun SyncAndProfileScreen(
                                             ?: profile.schoolCode.ifBlank { "No school code linked" },
                                         style = MaterialTheme.typography.titleLarge,
                                         fontWeight = FontWeight.Bold
+                                    )
+                                    val userHandle = remember(profile.displayName, profile.schoolName) {
+                                        SchoolIdentity.generateUserHandle(profile.displayName, profile.schoolName)
+                                    }
+                                    Text(
+                                        text = "In-app handle: $userHandle",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.primary
                                     )
                                     Text(
                                         if (isApprovedInSchool) "${schoolWorkspace?.memberUids?.size ?: 1} approved staff • ${profile.joinedSchoolCodes.size} linked school(s)"

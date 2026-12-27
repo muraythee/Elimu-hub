@@ -81,8 +81,24 @@ class RuralPreferences(context: Context) {
         set(value) = prefs.edit().putString(KEY_THEME_MODE, value).apply()
 
     var colorPalette: String
-        get() = prefs.getString(KEY_COLOR_PALETTE, "SAVANNAH") ?: "SAVANNAH"
+        get() = prefs.getString(KEY_COLOR_PALETTE, "DYNAMIC") ?: "DYNAMIC"
         set(value) = prefs.edit().putString(KEY_COLOR_PALETTE, value).apply()
+
+    var rainbowAutoShift: Boolean
+        get() = prefs.getBoolean(KEY_RAINBOW_AUTO_SHIFT, true)
+        set(value) = prefs.edit().putBoolean(KEY_RAINBOW_AUTO_SHIFT, value).apply()
+
+    var rainbowHue: Float
+        get() = prefs.getFloat(KEY_RAINBOW_HUE, 200f).coerceIn(0f, 360f)
+        set(value) = prefs.edit().putFloat(KEY_RAINBOW_HUE, value.coerceIn(0f, 360f)).apply()
+
+    var lastSchoolName: String
+        get() = prefs.getString(KEY_LAST_SCHOOL_NAME, "") ?: ""
+        set(value) = prefs.edit().putString(KEY_LAST_SCHOOL_NAME, value.trim().replace(Regex("\\s+"), " ").take(120)).apply()
+
+    var lastContactHint: String
+        get() = prefs.getString(KEY_LAST_CONTACT_HINT, "") ?: ""
+        set(value) = prefs.edit().putString(KEY_LAST_CONTACT_HINT, value.trim().take(120)).apply()
 
     fun getSentSmsKeys(term: String, year: String): Set<String> =
         prefs.getStringSet("${KEY_SENT_SMS}_${term}_$year", emptySet())?.toSet() ?: emptySet()
@@ -108,6 +124,10 @@ class RuralPreferences(context: Context) {
         private const val KEY_LAST_SYNC = "last_synced_epoch_ms"
         private const val KEY_THEME_MODE = "theme_mode"
         private const val KEY_COLOR_PALETTE = "color_palette"
+        private const val KEY_RAINBOW_AUTO_SHIFT = "rainbow_auto_shift"
+        private const val KEY_RAINBOW_HUE = "rainbow_hue"
+        private const val KEY_LAST_SCHOOL_NAME = "last_school_name"
+        private const val KEY_LAST_CONTACT_HINT = "last_contact_hint"
         private const val KEY_SENT_SMS = "sent_sms_students"
     }
 }
