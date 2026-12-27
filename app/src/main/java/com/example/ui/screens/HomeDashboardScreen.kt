@@ -153,10 +153,13 @@ fun HomeDashboardScreen(
     val totalFees = remember(students) { students.sumOf { it.feeBalanceKes } }
     val visibleNotices = if (showAllNotices) announcements else announcements.take(3)
 
+    val onHero = MaterialTheme.colorScheme.onPrimary
+    val onHeroAction = MaterialTheme.colorScheme.onSecondary
+
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 108.dp),
-        verticalArrangement = Arrangement.spacedBy(22.dp)
+        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 108.dp),
+        verticalArrangement = Arrangement.spacedBy(20.dp)
     ) {
         // Spacious Hero Banner
         item {
@@ -168,7 +171,7 @@ fun HomeDashboardScreen(
                         Brush.linearGradient(
                             colors = listOf(
                                 MaterialTheme.colorScheme.primary,
-                                MaterialTheme.colorScheme.primary.copy(alpha = 0.84f)
+                                MaterialTheme.colorScheme.primary.copy(alpha = 0.88f)
                             )
                         )
                     )
@@ -178,11 +181,11 @@ fun HomeDashboardScreen(
                         painter = painterResource(id = R.drawable.img_hero_campus_1797759578203),
                         contentDescription = null,
                         contentScale = ContentScale.Crop,
-                        alpha = 0.16f,
+                        alpha = 0.10f,
                         modifier = Modifier.matchParentSize()
                     )
                 }
-                Column(modifier = Modifier.padding(22.dp)) {
+                Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 18.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -191,7 +194,7 @@ fun HomeDashboardScreen(
                         Text(
                             text = "${profile.schoolName} • ${profile.currentTerm}",
                             style = MaterialTheme.typography.labelMedium,
-                            color = Color.White.copy(alpha = 0.86f),
+                            color = onHero.copy(alpha = 0.88f),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f)
@@ -199,7 +202,7 @@ fun HomeDashboardScreen(
                         Spacer(Modifier.width(8.dp))
                         Surface(
                             shape = RoundedCornerShape(50),
-                            color = Color.White.copy(alpha = 0.2f),
+                            color = onHero.copy(alpha = 0.16f),
                             modifier = Modifier
                                 .clickable { onOpenSchoolSwitcher(0) }
                                 .testTag("hero_school_switcher_pill")
@@ -211,7 +214,7 @@ fun HomeDashboardScreen(
                                 Icon(
                                     Icons.Rounded.SwapHoriz,
                                     contentDescription = "Switch school",
-                                    tint = Color.White,
+                                    tint = onHero,
                                     modifier = Modifier.size(13.dp)
                                 )
                                 Spacer(Modifier.width(4.dp))
@@ -219,14 +222,14 @@ fun HomeDashboardScreen(
                                     text = schoolWorkspace?.schoolCode?.ifBlank { profile.schoolCode }
                                         ?: profile.schoolCode.ifBlank { "Link School" },
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = Color.White,
+                                    color = onHero,
                                     fontWeight = FontWeight.Bold,
                                     maxLines = 1
                                 )
                             }
                         }
                     }
-                    Spacer(Modifier.height(10.dp))
+                    Spacer(Modifier.height(8.dp))
                     Text(
                         text = when (role) {
                             WorkspaceRole.PRINCIPAL -> "Principal's Hub"
@@ -247,10 +250,10 @@ fun HomeDashboardScreen(
                             WorkspaceRole.STUDENT -> "Habari, ${activeStudent?.fullName?.substringBefore(" ") ?: "Learner"}"
                         },
                         style = MaterialTheme.typography.headlineMedium,
-                        color = Color.White,
+                        color = onHero,
                         fontWeight = FontWeight.Bold
                     )
-                    Spacer(Modifier.height(6.dp))
+                    Spacer(Modifier.height(4.dp))
                     Text(
                         text = if (profile.secondaryRoleEnums.isNotEmpty()) {
                             profile.combinedRoleSummary
@@ -258,11 +261,11 @@ fun HomeDashboardScreen(
                             "${profile.county} County • ${role.label}"
                         },
                         style = MaterialTheme.typography.bodySmall,
-                        color = Color.White.copy(alpha = 0.88f),
-                        maxLines = 1,
+                        color = onHero.copy(alpha = 0.88f),
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
-                    Spacer(Modifier.height(18.dp))
+                    Spacer(Modifier.height(14.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         Button(
                             onClick = {
@@ -275,7 +278,7 @@ fun HomeDashboardScreen(
                             shape = RoundedCornerShape(14.dp),
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = MaterialTheme.colorScheme.secondary,
-                                contentColor = Color.White
+                                contentColor = onHeroAction
                             ),
                             modifier = Modifier.testTag("hero_primary_action")
                         ) {
@@ -306,8 +309,8 @@ fun HomeDashboardScreen(
                                 }
                             },
                             shape = RoundedCornerShape(14.dp),
-                            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.55f)),
-                            colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White)
+                            border = BorderStroke(1.dp, onHero.copy(alpha = 0.55f)),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = onHero)
                         ) {
                             Text(
                                 when (role) {

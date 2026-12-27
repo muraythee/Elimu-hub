@@ -5,7 +5,7 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.util.Log
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -57,19 +57,17 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.credentials.ClearCredentialStateRequest
@@ -79,7 +77,6 @@ import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialCancellationException
 import com.example.R
 import com.example.data.model.SchoolIdentity
-import com.example.ui.theme.LocalRainbowHue
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
@@ -93,9 +90,6 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
-import kotlin.math.PI
-import kotlin.math.cos
-import kotlin.math.sin
 
 tailrec fun Context?.findActivity(): Activity? = when (this) {
     is Activity -> this
@@ -574,67 +568,25 @@ fun AuthScreen(
 
 @Composable
 private fun ElimuHubWordmark() {
-    val rainbowHue = LocalRainbowHue.current
-    val primaryColor = MaterialTheme.colorScheme.primary
-    val accentColor = if (rainbowHue != null) {
-        Color.hsl(((rainbowHue + 45f) % 360f + 360f) % 360f, 0.85f, 0.56f)
-    } else {
-        MaterialTheme.colorScheme.secondary
-    }
-
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Row(
-            verticalAlignment = Alignment.Top,
-            horizontalArrangement = Arrangement.Center
+        Surface(
+            color = Color.White,
+            shape = RoundedCornerShape(22.dp),
+            tonalElevation = 0.dp,
+            modifier = Modifier.padding(horizontal = 8.dp)
         ) {
-            Text(
-                text = buildAnnotatedString {
-                    withStyle(
-                        SpanStyle(
-                            color = primaryColor,
-                            fontWeight = FontWeight.ExtraBold,
-                            fontSize = 38.sp,
-                            letterSpacing = (-1.2).sp
-                        )
-                    ) {
-                        append("Elimu")
-                    }
-                    withStyle(
-                        SpanStyle(
-                            color = accentColor,
-                            fontWeight = FontWeight.ExtraBold,
-                            fontSize = 38.sp,
-                            letterSpacing = (-1.2).sp
-                        )
-                    ) {
-                        append("Hub")
-                    }
-                },
-                textAlign = TextAlign.Center
-            )
-            // Crisp geometric star echoing the reference screenshot logo
-            Canvas(
+            Image(
+                painter = painterResource(id = R.drawable.elimuhub_logo_full),
+                contentDescription = "Elimu Hub logo",
+                contentScale = ContentScale.Fit,
                 modifier = Modifier
-                    .padding(start = 2.dp, top = 4.dp)
-                    .size(16.dp)
-            ) {
-                val cx = size.width / 2f
-                val cy = size.height / 2f
-                val outerR = size.minDimension / 2f
-                val innerR = outerR * 0.42f
-                val path = Path()
-                for (i in 0 until 10) {
-                    val angle = (i * 36.0 - 90.0) * PI / 180.0
-                    val r = if (i % 2 == 0) outerR else innerR
-                    val x = cx + (r * cos(angle)).toFloat()
-                    val y = cy + (r * sin(angle)).toFloat()
-                    if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
-                }
-                path.close()
-                drawPath(path = path, color = accentColor)
-            }
+                    .width(210.dp)
+                    .height(152.dp)
+                    .padding(horizontal = 12.dp, vertical = 10.dp)
+                    .clip(RoundedCornerShape(16.dp))
+            )
         }
-        Spacer(Modifier.height(4.dp))
+        Spacer(Modifier.height(8.dp))
         Text(
             text = "KENYA CBC SCHOOL PORTAL",
             style = MaterialTheme.typography.labelSmall,
