@@ -2,6 +2,7 @@ package com.example
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.Crossfade
@@ -36,12 +37,15 @@ import androidx.compose.material.icons.rounded.Assessment
 import androidx.compose.material.icons.rounded.Assignment
 import androidx.compose.material.icons.rounded.FactCheck
 import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.MenuBook
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationRail
@@ -51,6 +55,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -86,6 +91,7 @@ import com.example.data.firebase.SignupDraft
 import com.example.data.cbc.CbcCurriculum
 import com.example.data.model.Announcement
 import com.example.data.model.Assignment
+import com.example.data.model.AssignmentStatus
 import com.example.data.model.AttendanceRecord
 import com.example.data.model.CbcAssessment
 import com.example.data.model.DirectoryEntryType
@@ -110,6 +116,8 @@ import com.example.ui.components.OfflineStatusChip
 import com.example.ui.components.QuickAddStudentDialog
 import com.example.ui.components.RoleBadge
 import com.example.ui.components.SchoolSwitcherDialog
+import com.example.ui.components.SettingsDrawerSheet
+import com.example.ui.components.SignOutConfirmDialog
 import com.example.ui.screens.AiAssistantScreen
 import com.example.ui.screens.AssignmentsScreen
 import com.example.ui.screens.AttendanceScreen
@@ -142,6 +150,8 @@ enum class MainTab(
     TASKS("Tasks", Icons.Rounded.Assignment, Icons.Outlined.Assignment, "tab_tasks"),
     LIBRARY("Library", Icons.Rounded.MenuBook, Icons.Outlined.MenuBook, "tab_library")
 }
+
+private val PRIMARY_BAR_TABS = listOf(MainTab.HOME, MainTab.ASSESS, MainTab.ATTENDANCE)
 
 sealed interface OverlayRoute {
     data object None : OverlayRoute
@@ -532,9 +542,78 @@ private fun AuthenticatedSchoolShell(
                 val staffMessages: List<StaffMessage> = (staffMessagesState as? UiState.Success)?.data ?: emptyList()
                 val isSchoolAdmin = schoolWorkspace?.isAdmin(currentUserId) == true
 
+                val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
+                var showSignOutConfirm by remember { mutableStateOf(false) }
+
+                val activeTasksCount = remember(assignments) {
+                    assignments.count { it.statusEnum == AssignmentStatus.ACTIVE }
+                }
+                val pinnedBooksCount = remember(resources) {
+                    resources.count { it.offlinePinned }
+                }
+
+                BackHandler(enabled = drawerState.isOpen) {
+                    scope.launch { drawerState.close() }
+                }
+                BackHandler(
+                    enabled = !drawerState.isOpen &&
+                        overlay == OverlayRoute.None &&
+                        (currentTab == MainTab.TASKS || currentTab == MainTab.LIBRARY)
+                ) {
+                    currentTab = MainTab.HOME
+                }
+
                 BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
                     val useRail = maxWidth >= 600.dp
 
+                    ModalNavigationDrawer(
+                        drawerState = drawerState,
+                        gesturesEnabled = overlay == OverlayRoute.None,
+                        drawerContent = {
+                            SettingsDrawerSheet(
+                                profile = profile,
+                                syncMetadata = syncMetadata,
+                                dataSaverEnabled = dataSaver,
+                                themeMode = themeMode,
+                                colorPalette = colorPalette,
+                                rainbowAutoShift = rainbowAutoShift,
+                                rainbowHue = rainbowHue,
+                                onSelectThemeMode = onSelectThemeMode,
+                                onSelectPalette = onSelectPalette,
+                                onToggleRainbowAutoShift = onToggleRainbowAutoShift,
+                                onRainbowHueChange = onRainbowHueChange,
+                                isTasksSelected = overlay == OverlayRoute.None && currentTab == MainTab.TASKS,
+                                isLibrarySelected = overlay == OverlayRoute.None && currentTab == MainTab.LIBRARY,
+                                activeTasksCount = activeTasksCount,
+                                pinnedBooksCount = pinnedBooksCount,
+                                onOpenTasks = {
+                                    scope.launch { drawerState.close() }
+                                    overlay = OverlayRoute.None
+                                    currentTab = MainTab.TASKS
+                                },
+                                onOpenLibrary = {
+                                    scope.launch { drawerState.close() }
+                                    overlay = OverlayRoute.None
+                                    currentTab = MainTab.LIBRARY
+                                },
+                                onOpenSchoolSwitcher = {
+                                    scope.launch { drawerState.close() }
+                                    schoolSwitcherTab = 0
+                                },
+                                onOpenStaffroomHub = {
+                                    scope.launch { drawerState.close() }
+                                    overlay = OverlayRoute.StaffroomHub
+                                },
+                                onOpenFullSettings = {
+                                    scope.launch { drawerState.close() }
+                                    overlay = OverlayRoute.SyncAndProfile
+                                },
+                                onRequestSignOut = {
+                                    showSignOutConfirm = true
+                                }
+                            )
+                        }
+                    ) {
                     Scaffold(
                         snackbarHost = { SnackbarHost(snackbarHostState) },
                         containerColor = MaterialTheme.colorScheme.background,
@@ -552,7 +631,7 @@ private fun AuthenticatedSchoolShell(
                                             .windowInsetsPadding(
                                                 WindowInsets.statusBars.union(WindowInsets.displayCutout)
                                             )
-                                            .padding(start = 20.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+                                            .padding(start = 6.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.SpaceBetween
                                     ) {
@@ -560,6 +639,16 @@ private fun AuthenticatedSchoolShell(
                                             verticalAlignment = Alignment.CenterVertically,
                                             modifier = Modifier.weight(1f, fill = false)
                                         ) {
+                                            IconButton(
+                                                onClick = { scope.launch { drawerState.open() } },
+                                                modifier = Modifier.testTag("open_settings_drawer_button")
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Rounded.Menu,
+                                                    contentDescription = "Open settings menu",
+                                                    tint = MaterialTheme.colorScheme.onSurface
+                                                )
+                                            }
                                             Box(
                                                 modifier = Modifier
                                                     .size(28.dp)
@@ -593,22 +682,10 @@ private fun AuthenticatedSchoolShell(
                                             )
                                         }
                                         Spacer(Modifier.width(6.dp))
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            OfflineStatusChip(
-                                                syncMetadata = syncMetadata,
-                                                onClick = { overlay = OverlayRoute.SyncAndProfile }
-                                            )
-                                            IconButton(
-                                                onClick = { showAppearanceSheet = true },
-                                                modifier = Modifier.testTag("open_theme_sheet_button")
-                                            ) {
-                                                Icon(
-                                                    imageVector = Icons.Rounded.Palette,
-                                                    contentDescription = "Appearance and theme",
-                                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                                )
-                                            }
-                                        }
+                                        OfflineStatusChip(
+                                            syncMetadata = syncMetadata,
+                                            onClick = { overlay = OverlayRoute.SyncAndProfile }
+                                        )
                                     }
                                 }
                             }
@@ -620,7 +697,7 @@ private fun AuthenticatedSchoolShell(
                                     tonalElevation = 2.dp,
                                     windowInsets = WindowInsets.navigationBars
                                 ) {
-                                    MainTab.entries.forEach { tab ->
+                                    PRIMARY_BAR_TABS.forEach { tab ->
                                         val selected = currentTab == tab
                                         NavigationBarItem(
                                             selected = selected,
@@ -646,7 +723,7 @@ private fun AuthenticatedSchoolShell(
                         ) {
                             if (useRail && overlay == OverlayRoute.None) {
                                 NavigationRail(containerColor = MaterialTheme.colorScheme.surface) {
-                                    MainTab.entries.forEach { tab ->
+                                    PRIMARY_BAR_TABS.forEach { tab ->
                                         val selected = currentTab == tab
                                         NavigationRailItem(
                                             selected = selected,
@@ -852,6 +929,17 @@ private fun AuthenticatedSchoolShell(
                                 }
                             }
                         }
+                    }
+                    } // end ModalNavigationDrawer
+                    if (showSignOutConfirm) {
+                        SignOutConfirmDialog(
+                            onConfirm = {
+                                showSignOutConfirm = false
+                                scope.launch { drawerState.close() }
+                                performSignOut(context, scope)
+                            },
+                            onDismiss = { showSignOutConfirm = false }
+                        )
                     }
                     if (showAppearanceSheet) {
                         AppearanceBottomSheet(
